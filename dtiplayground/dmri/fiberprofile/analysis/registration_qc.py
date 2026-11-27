@@ -136,6 +136,7 @@ Usage
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import glob
 import json
 import logging
@@ -286,7 +287,16 @@ def parse_registered(path):
     return subject, session, prefix, metric
 
 
-def find_sessions(root, age_table=None, age_re=AGE_RE, age_fallback=None):
+def in_registration_folder(path, root, folder):
+    """True when a folder of *path* below *root* is named *folder* (a name or an fnmatch pattern, e.g. ``DTI_Reg*``);
+    always True without a *folder*."""
+    if not folder:
+        return True
+    rel = os.path.relpath(os.path.dirname(os.path.abspath(path)), os.path.abspath(root))
+    return any(fnmatch.fnmatchcase(part, folder) for part in rel.split(os.sep) if part not in ("", "."))
+
+
+def find_sessions(root, age_table=None, age_re=AGE_RE, age_fallback=None, registration_folder=None):
     """Discover scans (one per subject/session/prefix) with metric/tensor paths.
 
     Two layouts are recognised under *root*:
@@ -299,6 +309,11 @@ def find_sessions(root, age_table=None, age_re=AGE_RE, age_fallback=None):
 
     Multiple acquisitions in the same session (different prefixes) become
     separate scan entries keyed by the full ``sub_ses_prefix`` identifier.
+
+    *registration_folder* (a folder name or fnmatch pattern) selects one registration output when a subject holds
+    several (e.g. two runs of DTI_Register): the first layout reads ``sub-*/ses-*/<registration_folder>`` instead
+    of ``AtlasReg``, and DTI_Register outputs are only taken from below a folder of that name.  Without it, the
+    outputs of the same scan in several folders are one entry, and the path that sorts first wins (with a warning).
 
     ``age`` is *age_fallback* (months, listed in the log) when neither *age_table*
     nor the session name supplies one, else None; such scans are still returned
@@ -329,7 +344,9 @@ def find_sessions(root, age_table=None, age_re=AGE_RE, age_fallback=None):
                 log.warning("%s: more than one registered %s map, using %s (not %s)", entry["id"], metric,
                             entry["scalars"][metric], f)
 
-    for reg in sorted(glob.glob(os.path.join(root, "sub-*", "ses-*", "AtlasReg"))):
+    for reg in sorted(glob.glob(os.path.join(root, "sub-*", "ses-*", registration_folder or "AtlasReg"))):
+        if not os.path.isdir(reg):
+            continue
         ses_dir = os.path.dirname(reg)
         session = os.path.basename(ses_dir)
         subject_dir = os.path.basename(os.path.dirname(ses_dir))
@@ -342,6 +359,8 @@ def find_sessions(root, age_table=None, age_re=AGE_RE, age_fallback=None):
             add(subject_dir, session, subject, prefix, metric, f)
     for f in sorted(glob.glob(os.path.join(root, "**", "*_DTI_Registered.nrrd"), recursive=True)
                     + glob.glob(os.path.join(root, "**", "*_Registered_*.nii.gz"), recursive=True)):
+        if not in_registration_folder(f, root, registration_folder):
+            continue
         parsed = parse_registered(f)
         if parsed is None:
             continue
@@ -1342,6 +1361,12 @@ def configure_parser(p):
     p.add_argument("--data-dir", default="RegistrationData", help="Root with sub-*/ses-*/AtlasReg (or DTI_Register outputs <scan>_Registered_<METRIC>.nii.gz, "
                         "<scan>_DTI_Registered.nrrd in any subfolder) + Atlas/")
     p.add_argument("--atlas-dir", default=None, help="Atlas folder (default: <data-dir>/Atlas)")
+    p.add_argument("--registration-folder", default=None, metavar="NAME",
+                   help="Name of the folder with the registration output in each subject's folder (a name or a "
+                        "pattern, e.g. 'DTI_Register_run2' or 'DTI_Reg*'), to choose one when a session holds several "
+                        "registrations: DTI_Register outputs are only read below a folder of that name, and "
+                        "sub-*/ses-*/NAME replaces sub-*/ses-*/AtlasReg. Default: every registration output below "
+                        "--data-dir (--reference-dir), the path sorting first winning for the same scan")
     p.add_argument("--out-dir", default="RegistrationQC", help="QC output folder")
     p.add_argument("--reference-dir", default=None, help="Reference cohort for --build-normative (default: --data-dir)")
     p.add_argument("--normative-dir", default=None, help="Age-conditional normative model folder (read or write)")
@@ -1476,10 +1501,12 @@ def run_args(args, p) -> int:
         ref_dir = args.reference_dir or args.data_dir
         if not args.normative_dir:
             p.error("--build-normative requires --normative-dir")
-        sessions = find_sessions(ref_dir, age_table, age_re, age_fallback)
+        sessions = find_sessions(ref_dir, age_table, age_re, age_fallback, args.registration_folder)
         if not sessions:
-            log.error("no reference sessions found under %s -- expected %s/sub-*/ses-*/AtlasReg/*_Deformed*.nii.gz "
-                      "or DTI_Register outputs sub-<id>_ses-<id>_*_Registered_<METRIC>.nii.gz below it", ref_dir, ref_dir)
+            log.error("no reference sessions found under %s -- expected %s/sub-*/ses-*/%s/*_Deformed*.nii.gz "
+                      "or DTI_Register outputs sub-<id>_ses-<id>_*_Registered_<METRIC>.nii.gz below %s", ref_dir, ref_dir,
+                      args.registration_folder or "AtlasReg",
+                      f"a folder named '{args.registration_folder}'" if args.registration_folder else "it")
             return 1
         dated = [s for s in sessions if s["age"] is not None]
         if len(dated) < len(sessions):
@@ -1550,11 +1577,12 @@ def run_args(args, p) -> int:
                 return 1
             log.warning("--ignore-threshold-mismatch given: continuing with mismatched thresholds")
 
-    sessions = find_sessions(args.data_dir, age_table, age_re, age_fallback)
+    sessions = find_sessions(args.data_dir, age_table, age_re, age_fallback, args.registration_folder)
     if not sessions:
-        log.error("no sessions found under %s -- expected %s/sub-*/ses-*/AtlasReg/*_Deformed*.nii.gz "
-                  "or DTI_Register outputs sub-<id>_ses-<id>_*_Registered_<METRIC>.nii.gz below it",
-                  args.data_dir, args.data_dir)
+        log.error("no sessions found under %s -- expected %s/sub-*/ses-*/%s/*_Deformed*.nii.gz "
+                  "or DTI_Register outputs sub-<id>_ses-<id>_*_Registered_<METRIC>.nii.gz below %s",
+                  args.data_dir, args.data_dir, args.registration_folder or "AtlasReg",
+                  f"a folder named '{args.registration_folder}'" if args.registration_folder else "it")
         return 1
     flip_name = resolve_flip(sessions)
     if normative_dir and do_angular and atlas_pd is not None:

@@ -268,6 +268,11 @@ lists all the options of each.
     (``TENSOR_frame_residual_deg``, with a warning as ``detect-tensor-flip``); the mean directions of the normative
     model are checked the same way.
     ``--batch-correct`` and ``--batch-column`` correct for sites and scanners (`Batches: sites and scanners`_).
+    The registered maps are found below ``--data-dir`` (``sub-*/ses-*/AtlasReg/*_Deformed<METRIC>.nii.gz``, or the
+    DTI_Register outputs ``<scan>_Registered_<METRIC>.nii.gz`` / ``<scan>_DTI_Registered.nrrd`` in any subfolder).
+    When a session holds several registrations (two runs of DTI_Register, say), ``--registration-folder NAME``
+    (a folder name or a pattern such as ``DTI_Reg*``) reads only the outputs below the folders of that name; without
+    it, the outputs of the same scan are one entry and the path that sorts first wins, with a warning.
 
 ``qc-profiles``
     Age binned statistics of the profiles (``<tract>/<tract>_<metric>_agebinstats.csv``) and their plots, and the QC

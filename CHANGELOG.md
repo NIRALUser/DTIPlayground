@@ -3,6 +3,9 @@
 All notable changes to DTI Playground. The versions are those of `dtiplayground` on PyPI and of the
 `niraluser/dtiplayground` Docker image; `dmriprep`, `dmrifiberprofile` and `dmriplayground` share them.
 
+##### 2026-11-27 (v0.9.15)
+- `dmrifiberprofile qc-registration --registration-folder NAME` (a folder name or a pattern such as `DTI_Reg*`) chooses one registration when a session holds several (two runs of DTI_Register, say): the DTI_Register outputs are only read below the folders of that name, and `sub-*/ses-*/NAME` replaces `sub-*/ses-*/AtlasReg`; it applies to `--build-normative` too. Without it, the outputs of the same scan in several folders were one entry with the path sorting first winning for each file, so the maps of two runs could be mixed
+
 ##### 2026-11-12 (v0.9.14)
 - Removed participant identifiers from the repository and the package: the example scan names in the documentation, the code comments, the tests and the normative-profile example datasheet (`examples/normative_profiles/reference.csv`) now use synthetic identifiers (`sub-000101`, ...), and the file names in the two viewer screenshots of the documentation were replaced by synthetic ones. Nothing changes for users
 - The sdist no longer contains `docs/`, `examples/` and `tests/` (the package never installed them)

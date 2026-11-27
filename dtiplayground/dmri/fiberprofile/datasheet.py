@@ -14,6 +14,11 @@
 #       tensor              ..._DeformedDTI.nrrd, ..._DTI_Registered.nrrd
 #       scalar map P        ..._DeformedP.nii[.gz], ..._Registered_[DTI_|NODDI_]P.nii[.gz]
 #
+#   With a registration folder (--registration-folder NAME, a name or a pattern), the registration outputs -- the
+#   displacement field in native space, every image in atlas space -- are only taken from below a folder of that name,
+#   to choose one when a scan was registered more than once (e.g. two runs of DTI_Register in two folders); otherwise
+#   such a scan has two files for the column and is left out.
+#
 #   Property names are case sensitive: FWF is the NODDI free-water fraction (_NODDI_FWF), FWf the free-water fraction
 #   of the free-water DTI model (_FWf). FA, MD, AD, RD are computed from the tensors (inputIsDTI), <prefix>FA, ... from
 #   the '<prefix>' tensors when there are any (e.g. FW tensors for FWFA), from their scalar maps otherwise.
@@ -23,6 +28,8 @@ import os
 import re
 from collections import defaultdict
 from pathlib import Path
+
+from dtiplayground.dmri.common.registration_output import in_registration_folder
 
 TENSOR_PROPERTIES = ['FA', 'MD', 'AD', 'RD']
 IMAGE_SUFFIXES = ('.nrrd', '.nhdr', '.nii.gz', '.nii')
@@ -113,8 +120,10 @@ def property_columns(properties, input_is_dti, tensor_prefixes_found):
     return sources
 
 
-def detect(base_dir, protocol, id_regex=DEFAULT_ID_REGEX):
+def detect(base_dir, protocol, id_regex=DEFAULT_ID_REGEX, registration_folder=None):
     """Datasheet rows of the scans below *base_dir* for the EXTRACT_Profile *protocol* (dict of its parameters).
+    *registration_folder* (a folder name or fnmatch pattern) restricts the registration outputs (the displacement
+    field in native space, every image in atlas space) to the files below a folder of that name.
     Returns (columns, rows, parameter map for the protocol, skipped [(id, reason)], notes); raises DatasheetError
     if no scan has the files the protocol needs."""
     if not Path(base_dir).is_dir():
@@ -129,7 +138,11 @@ def detect(base_dir, protocol, id_regex=DEFAULT_ID_REGEX):
 
     def matches(role, files):
         pattern = role_pattern(role, space)
-        return [] if pattern is None else [p for rest, p in files if re.search(pattern, rest)]
+        if pattern is None:
+            return []
+        registered = role == 'field' or space == 'atlas'  # outputs of the registration
+        return [p for rest, p in files if re.search(pattern, rest)
+                and (not registered or in_registration_folder(p, base_dir, registration_folder))]
 
     ## tensors of prefixed properties (e.g. FW for FWFA) are used when some scan has them, else their scalar maps
     prefixes = {p[:-2] for p in properties if input_is_dti and len(p) > 2 and p[-2:].upper() in TENSOR_PROPERTIES}
@@ -169,8 +182,9 @@ def detect(base_dir, protocol, id_regex=DEFAULT_ID_REGEX):
             rows.append(row)
 
     if not rows:
-        lines = ['No scan below {} has the files needed by the protocol ({} space, useDisplacementField: {}).'.format(
-                 base_dir, space, str(use_field).lower()),
+        lines = ['No scan below {} has the files needed by the protocol ({} space, useDisplacementField: {}{}).'.format(
+                 base_dir, space, str(use_field).lower(),
+                 ', registration outputs below the folders named {}'.format(registration_folder) if registration_folder else ''),
                  'Known file names (<id>: case id, the part of the file name before _dwi; *: any text):']
         for column, role, required in roles:
             lines.append('  {:<18} {} ({} of {} case id(s) with a match): {}'.format(

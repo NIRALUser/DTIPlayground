@@ -138,5 +138,48 @@ class TestDetection(unittest.TestCase):
             ds.detect(self.root / 'missing', PROTOCOL)
 
 
+
+class TestRegistrationFolder(unittest.TestCase):
+    """Two runs of DTI_Register in one session: --registration-folder chooses one."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        touch(self.root, f'sub-1/ses-012m/mask/{SCAN}_dwi_QCed_tensor.nrrd',
+              f'sub-1/ses-012m/mask/{SCAN}_dwi_QCed_NODDI_NDI.nii.gz')
+        for run in ('DTI_Register', 'DTI_Register_run2'):
+            touch(self.root, f'sub-1/ses-012m/{run}/{SCAN}_dwi_QCed_tensor_DTI_DisplacementField.nrrd',
+                  f'sub-1/ses-012m/{run}/{SCAN}_dwi_QCed_tensor_DTI_Registered.nrrd',
+                  f'sub-1/ses-012m/{run}/{SCAN}_dwi_QCed_tensor_Registered_NODDI_NDI.nii.gz')
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_without_it_the_scan_is_left_out(self):
+        with self.assertRaises(ds.DatasheetError):
+            ds.detect(self.root, PROTOCOL)
+
+    def test_native_space(self):
+        _, rows, _, skipped, _ = ds.detect(self.root, PROTOCOL, registration_folder='DTI_Register_run2')
+        self.assertEqual(skipped, [])
+        self.assertEqual(Path(rows[0][ds.FIELD_COLUMN]).parent.name, 'DTI_Register_run2')
+        ## the native images are not registration outputs: taken from mask/
+        self.assertEqual(Path(rows[0][ds.DTI_COLUMN]).parent.name, 'mask')
+        self.assertEqual(Path(rows[0]['NDI']).parent.name, 'mask')
+
+    def test_atlas_space(self):
+        _, rows, _, skipped, _ = ds.detect(self.root, dict(PROTOCOL, useDisplacementField=False),
+                                           registration_folder='DTI_Register')
+        self.assertEqual(skipped, [])
+        self.assertEqual({Path(rows[0][c]).parent.name for c in (ds.DTI_COLUMN, 'NDI')}, {'DTI_Register'})
+
+    def test_pattern(self):
+        _, rows, _, _, _ = ds.detect(self.root, PROTOCOL, registration_folder='*_run2')
+        self.assertEqual(Path(rows[0][ds.FIELD_COLUMN]).parent.name, 'DTI_Register_run2')
+
+    def test_no_match(self):
+        with self.assertRaises(ds.DatasheetError) as e:
+            ds.detect(self.root, PROTOCOL, registration_folder='Missing')
+        self.assertIn('Missing', str(e.exception))
+
 if __name__ == '__main__':
     unittest.main()

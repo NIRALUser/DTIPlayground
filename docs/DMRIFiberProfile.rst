@@ -201,8 +201,11 @@ With `useDisplacementField: true` (native space) each scan needs its tensor (`<i
 `<id>_dwi[_QCed]_DTI.nrrd`) and displacement field (`..._GlobalDisplacementField.nrrd` or
 `..._DTI_DisplacementField.nrrd`); with `false` (atlas space) its registered tensor (`..._DeformedDTI.nrrd` or
 `..._DTI_Registered.nrrd`). The maps of the other properties (e.g. `..._NODDI_NDI.nii.gz`, `..._Registered_NDI.nii.gz`)
-are optional. The run stops with an error listing the known file names if no scan matches. To check the detected
-datasheet first::
+are optional. The run stops with an error listing the known file names if no scan matches. A scan registered more than
+once (two runs of DTI_Register in two folders, say) has two displacement fields or registered tensors and is left out;
+`--registration-folder NAME` (a folder name or a pattern such as `DTI_Reg*`, as for `qc-registration`) takes the
+registration outputs -- the displacement field in native space, every image in atlas space -- only from below the
+folders of that name. To check the detected datasheet first::
 
     $ dmrifiberprofile make-datasheet DATA_FOLDER -p PROTOCOL_FILE -o datasheet.csv
 
@@ -273,6 +276,7 @@ lists all the options of each.
     When a session holds several registrations (two runs of DTI_Register, say), ``--registration-folder NAME``
     (a folder name or a pattern such as ``DTI_Reg*``) reads only the outputs below the folders of that name; without
     it, the outputs of the same scan are one entry and the path that sorts first wins, with a warning.
+    ``dmrifiberprofile run -i DATA_FOLDER`` and ``make-datasheet`` have the same option.
 
 ``qc-profiles``
     Age binned statistics of the profiles (``<tract>/<tract>_<metric>_agebinstats.csv``) and their plots, and the QC

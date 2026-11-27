@@ -136,7 +136,6 @@ Usage
 from __future__ import annotations
 
 import argparse
-import fnmatch
 import glob
 import json
 import logging
@@ -152,6 +151,7 @@ from scipy import ndimage, stats
 
 from dtiplayground.dmri.fiberprofile.analysis.detect_flip import candidate_corrections, correction_matrix
 from dtiplayground.dmri.fiberprofile.analysis import frame_align
+from dtiplayground.dmri.common.registration_output import in_registration_folder  # noqa: F401  (kept importable from here)
 from dtiplayground.dmri.fiberprofile.analysis.flip_tensor import COMPONENTS, parse_correction, correction_name, tensor_axis
 
 log = logging.getLogger("reg_qc")
@@ -285,15 +285,6 @@ def parse_registered(path):
     else:
         metric = re.sub(r"^(?:DTI|tensor)_", "", metric, flags=re.IGNORECASE).upper()
     return subject, session, prefix, metric
-
-
-def in_registration_folder(path, root, folder):
-    """True when a folder of *path* below *root* is named *folder* (a name or an fnmatch pattern, e.g. ``DTI_Reg*``);
-    always True without a *folder*."""
-    if not folder:
-        return True
-    rel = os.path.relpath(os.path.dirname(os.path.abspath(path)), os.path.abspath(root))
-    return any(fnmatch.fnmatchcase(part, folder) for part in rel.split(os.sep) if part not in ("", "."))
 
 
 def find_sessions(root, age_table=None, age_re=AGE_RE, age_fallback=None, registration_folder=None):

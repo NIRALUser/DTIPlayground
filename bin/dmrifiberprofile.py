@@ -636,12 +636,13 @@ def _extract_profile_parameters(args):
     template=Path(dtiplayground.__file__).resolve().parent.joinpath('dmri/fiberprofile/modules/EXTRACT_Profile/EXTRACT_Profile.yml')
     return {k:v.get('default_value') for k,v in yaml.safe_load(open(template,'r'))['protocol'].items()}
 
-def _detect_datasheet(base_dir, parameters, output_csv, id_regex=None):
+def _detect_datasheet(base_dir, parameters, output_csv, id_regex=None, registration_folder=None):
     """Datasheet of the scans below base_dir (dmrifiberprofile.datasheet); returns the column map for the protocol."""
     import dtiplayground.dmri.fiberprofile.datasheet as ds
-    logger("Detecting the files of the scans below {} (useDisplacementField: {})".format(base_dir, parameters.get('useDisplacementField')),color.PROCESS)
+    logger("Detecting the files of the scans below {} (useDisplacementField: {}{})".format(base_dir, parameters.get('useDisplacementField'),
+           ', registration folder: {}'.format(registration_folder) if registration_folder else ''),color.PROCESS)
     try:
-        columns, rows, parameter_map, skipped, notes = ds.detect(base_dir, parameters, id_regex or ds.DEFAULT_ID_REGEX)
+        columns, rows, parameter_map, skipped, notes = ds.detect(base_dir, parameters, id_regex or ds.DEFAULT_ID_REGEX, registration_folder)
     except ds.DatasheetError as e:
         logger(str(e),color.ERROR)
         exit(1)
@@ -656,7 +657,7 @@ def _detect_datasheet(base_dir, parameters, output_csv, id_regex=None):
 def command_make_datasheet(args):
     import copy
     parameters=_extract_profile_parameters(args)
-    parameter_map=_detect_datasheet(args.base_dir, parameters, args.output, args.id_regex)
+    parameter_map=_detect_datasheet(args.base_dir, parameters, args.output, args.id_regex, args.registration_folder)
     if args.protocols:
         protocol=yaml.safe_load(open(args.protocols,'r'))
         import dtiplayground.dmri.fiberprofile.datasheet as ds
@@ -696,7 +697,7 @@ def command_run(args):
         if options['output_dir'] is None:
             raise Exception("Output directory is missing")
         detected=Path(options['output_dir']).joinpath('datasheet_detected.csv').absolute().__str__()
-        parameter_map=_detect_datasheet(options['input_file_paths'][0], _extract_profile_parameters(args), detected, args.id_regex)
+        parameter_map=_detect_datasheet(options['input_file_paths'][0], _extract_profile_parameters(args), detected, args.id_regex, args.registration_folder)
         options['input_file_paths']=[detected]
     proto.loadDataSheets(options['input_file_paths'])
     if options['output_dir'] is None:
@@ -806,6 +807,10 @@ def get_args():
     parser_run=subparsers.add_parser('run',help='Run pipeline',epilog=module_help_str)
     parser_run.add_argument('-i','--input-file-list',help='Input datasheet(s), or a folder: the files of the scans below it are detected\n(dmrifiberprofile make-datasheet -h) and written to <output_dir>/datasheet_detected.csv',type=str,nargs='+',required=True)
     parser_run.add_argument('--id-regex',help="Case id from the file names of a folder input: group 1 (default: the part before '_dwi')",default=None)
+    parser_run.add_argument('--registration-folder',metavar='NAME',help="Name of the folder with the registration output in each subject's folder (a name or a pattern, e.g.\n"
+                         "DTI_Register_run2 or 'DTI_Reg*'), to choose one when a scan was registered more than once: the displacement\n"
+                         "field (native space) or the registered images (atlas space) are only taken from below a folder of that name.\n"
+                         "Default: any folder (a scan with two such files is left out)",default=None)
     parser_run.add_argument('--atlas',help="Folder with the (parametrized) fiber tracts of the atlas for EXTRACT_Profile, instead of the one of\nthe protocol; without tracts in the protocol (e.g. no -p), all its tracts are profiled",default=None)
     parser_run.add_argument('-g','--global-variables',help='Global Variables',type=str,nargs='*',required=False)
     parser_run.add_argument('-o','--output-dir',help="Output directory",type=str,required=True)
@@ -829,6 +834,10 @@ def get_args():
     parser_make_datasheet.add_argument('-o','--output',help="Output datasheet (CSV)",required=True)
     parser_make_datasheet.add_argument('-p','--protocols',metavar='PROTOCOLS_FILE',help="Protocol (EXTRACT_Profile): properties to profile, useDisplacementField (default: the module defaults)",default=None)
     parser_make_datasheet.add_argument('--id-regex',help="Case id from the file names: group 1 (default: the part before '_dwi')",default=None)
+    parser_make_datasheet.add_argument('--registration-folder',metavar='NAME',help="Name of the folder with the registration output in each subject's folder (a name or a pattern, e.g.\n"
+                         "DTI_Register_run2 or 'DTI_Reg*'), to choose one when a scan was registered more than once: the displacement\n"
+                         "field (native space) or the registered images (atlas space) are only taken from below a folder of that name.\n"
+                         "Default: any folder (a scan with two such files is left out)",default=None)
     parser_make_datasheet.set_defaults(func=command_make_datasheet)
 
     ## fiber profile analysis tools (flip-tensor, compute-axis, gather, impute-profiles, qc-registration, qc-profiles)

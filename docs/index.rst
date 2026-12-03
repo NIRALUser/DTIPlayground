@@ -19,7 +19,6 @@ DTIPlayground - Integrated DWI processing toolkit
    DMRIPrep
    QCMetrics
    DMRIFiberProfile
-   ImputeValidation
    RegistrationStudy
    modules/index
    DMRIAtlasBuilder

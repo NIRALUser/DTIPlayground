@@ -79,19 +79,19 @@ for the same seed.
 | `v15/R1_s0`, `v15/R2_s0` | context inputs, seed ensembles (seed 0) |
 | `v14/*.log` (`RESULT` lines) | quick screens: functa, partial VAE, age-dependent PPCA, transformer variants (tab_screens, fig_screens) |
 | `v10/B1,B2,Q5,Q6_s*` | phase 3b: pooling and continuous age norms, 11 measures (tab_pooling) |
-| `docs/_static/impute_validation/phase2/stratified_overall.csv` (repo) | SIREN grid (fig_siren_grid; 30 scans, 1 seed, 11 measures) |
-| `docs/_static/impute_validation/phase3/grid_caps_long.csv` (repo) | distance limit (fig_cap; 30 scans, 1 seed, 11 measures) |
+| `papers/ProfileImputation/validation/data/phase2/stratified_overall.csv` (repo) | SIREN grid (fig_siren_grid; 30 scans, 1 seed, 11 measures) |
+| `papers/ProfileImputation/validation/data/phase3/grid_caps_long.csv` (repo) | distance limit (fig_cap; 30 scans, 1 seed, 11 measures) |
 | `v16/E1_s{3,4,5}`, `v16/dump_E1_s*` | untouched subjects (E1), real-mask pattern (E2) |
 | `v16/E3_s{0,1,2}`, `v16/dump_E3_s*` | HBCD alone (E3) |
 | `v16/E5i,E5ii,E5iii_s{0,1,2}` | pooling decomposition (E5) |
 | `v16/e4_fold*/transformer.pt`, `v16/e4_complete_folds.csv`, `v16/e4_fold*.log` | downstream analyses (E4) |
 | `v11/A,D,E,F_s0`, `v11/H_s*` | graph U-Net development (tab A8), 11 measures (tab A10) |
 | `v15/cross_s*.pkl`, `v15/Q_s*_report/validation/acquisition_correction.csv` | blend learners (tab A7), acquisition offsets |
-| `docs/_static/impute_validation/phase3/grid_caps_long.csv` (repo) | noise models (tab A9) |
+| `papers/ProfileImputation/validation/data/phase3/grid_caps_long.csv` (repo) | noise models (tab A9) |
 | training logs `v11`-`v15` | tuning budget (tab A14) |
 | `dtiplayground/.../impute_profiles.py` `ENSEMBLE_TABLES` | checked against the refitted weight tables (tab_weights) |
 
-Cross-checks against `docs/ImputeValidation.rst`: default 0.614, U-Net beyond 0.610, transformer alone 0.654, fixed
+Cross-checks against `papers/ProfileImputation/validation/ImputeValidation.rst`: default 0.614, U-Net beyond 0.610, transformer alone 0.654, fixed
 blend 0.582, 400-epoch blend 0.576, pooled default 0.626, HBCD transformer alone 0.580, pooling 1.010 (0.992-1.027,
 p = 0.37) are reproduced exactly. The cross-fitted weight tables give 0.567 / 0.538 pooled over seeds (as documented)
 and 0.569 / 0.540 as the mean of the per-seed scores (used in the paper for consistency with the other rows).

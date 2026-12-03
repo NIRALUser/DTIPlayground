@@ -17,7 +17,7 @@
 #   (*emb*, optionally smoothed over the graph, *emb_smooth*) and a graph-convolution decoder shifted by the latent
 #   (*decoder* 'gcn').
 #
-#   Status: a prototype, not a method of impute-profiles. In phase 5 (2026-11-04/06, docs/ImputeValidation.rst,
+#   Status: a prototype, not a method of impute-profiles. In phase 5 (2026-11-04/06, papers/ProfileImputation/validation/ImputeValidation.rst,
 #   "Phase 5: functa") it was not competitive: over 6 rounds and 72 configurations (inner steps, step sizes, test-time
 #   refinement, an encoder start, depth 2-8, width 64-512, latent 16-512, the graph variants) its best error on a
 #   held-out screen was 0.702 of the age-bin mean's (as a hybrid), against 0.654 for the hybrid graph U-Net and 0.720

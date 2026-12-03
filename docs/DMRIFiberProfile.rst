@@ -716,7 +716,7 @@ and age like those of the population model (``--sd-calibration-folds``). In the 
 and SIREN it gave nothing more (1.005 of the error with age bins, p = 0.44), so ``bins`` stays the default.
 
 The defaults are the settings with the smallest error over all kinds of missing values (gaps, ends, whole profiles,
-regions) in the validation on a normative infant cohort (`Validation of impute-profiles <ImputeValidation.html>`_):
+regions) in the validation on a normative infant cohort:
 
 - with ``--prior-stats-dir`` (or ``--model``): ``siren`` on the deviations from the population prediction
   (``--norm population``; ``xyz``, ``--omega0 10``, ``--epochs 500``) within ``--max-distance`` 4 mm of an observed

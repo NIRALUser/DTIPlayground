@@ -1028,7 +1028,7 @@ calibration of its SDs, and the default, whose SDs are those of the model:
    ======================================  ==========  ==========  =============  ==========  =============
 
 The complete tables (every setting, measure, pattern and age bin, also the grids) are in
-`docs/_static/impute_validation/phase3 <_static/impute_validation/phase3/>`_ (CSV).
+`data/phase3 <data/phase3/>`_ (CSV).
 
 Phase 3: reproducing
 --------------------
@@ -1098,10 +1098,10 @@ The data, patterns and hidden values are those of phase 1 (below), with these ch
   overall score, the same for all patterns. The SD over the seeds is about 0.003.
 
 The complete tables (every setting, every measure, per age bin, on all scans) are CSV files:
-`stratified_overall.csv <_static/impute_validation/phase2/stratified_overall.csv>`__, and per pattern (``gap``, ``end_gap``, ``whole_profile``, ``region``) ``stratified_<pattern>_vs.csv``
+`stratified_overall.csv <data/phase2/stratified_overall.csv>`__, and per pattern (``gap``, ``end_gap``, ``whole_profile``, ``region``) ``stratified_<pattern>_vs.csv``
 (relative to the age-bin mean, per measure), ``_rmse.csv`` (absolute), ``_agebin.csv``, ``_agebin_rmse.csv`` (per
 age bin) and ``_vs_own.csv`` (only on the values each setting fills), and the same for all scans
-(``all_scans_...``), e.g. `all_scans_whole_profile_vs.csv <_static/impute_validation/phase2/all_scans_whole_profile_vs.csv>`__.
+(``all_scans_...``), e.g. `all_scans_whole_profile_vs.csv <data/phase2/all_scans_whole_profile_vs.csv>`__.
 
 Phase 2: results
 ----------------
@@ -1783,7 +1783,7 @@ imputed from them 2 to 6 times worse than by the cohort mean.
 SIREN: inputs, omega0 and epochs
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-.. image:: _static/impute_validation/siren_epochs.png
+.. image:: data/siren_epochs.png
    :width: 100%
 
 ``vs_reference`` (mean over the measures, 30 scans) of each input at its best omega0 against the epochs (omega0: 10
@@ -1952,7 +1952,7 @@ Share of the hidden values in each distance bin (beyond ``--max-distance``, 10 m
 Locations
 ~~~~~~~~~
 
-.. image:: _static/impute_validation/error_map_linear.png
+.. image:: data/error_map_linear.png
    :width: 80%
 
 The error of ``linear`` per location (mean over the measures, all scans) in three projections, per pattern: the

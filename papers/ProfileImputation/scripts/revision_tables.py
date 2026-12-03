@@ -532,7 +532,7 @@ def table_fw():
 
 
 def table_noise():
-    d = pd.read_csv(C.REPO + "/docs/_static/impute_validation/phase3/grid_caps_long.csv")
+    d = pd.read_csv(C.REPO + "/papers/ProfileImputation/validation/data/phase3/grid_caps_long.csv")
     d = d[d.cap == 4]
     rows = []
     for q in (5, 10, 20, 40, 80):

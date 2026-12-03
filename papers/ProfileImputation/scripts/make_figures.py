@@ -146,7 +146,7 @@ def fig_screens():
 
 # ----------------------------------------------------------------------------------------------------------------
 def fig_siren_grid():
-    d = pd.read_csv(C.REPO + "/docs/_static/impute_validation/phase2/stratified_overall.csv")
+    d = pd.read_csv(C.REPO + "/papers/ProfileImputation/validation/data/phase2/stratified_overall.csv")
     rx = re.compile(r"siren (\S+) omega0=(\d+) \(z\) e=(\d+)")
     rows = []
     for _, r in d.iterrows():
@@ -179,7 +179,7 @@ def fig_siren_grid():
 
 
 def fig_cap():
-    d = pd.read_csv(C.REPO + "/docs/_static/impute_validation/phase3/grid_caps_long.csv")
+    d = pd.read_csv(C.REPO + "/papers/ProfileImputation/validation/data/phase3/grid_caps_long.csv")
     fig, axs = plt.subplots(1, 4, figsize=(FULL, 1.9), sharey=False, gridspec_kw=dict(wspace=0.32))
     caps = [2, 4, 6, 10, 15, 20, 25, np.inf]
     for ax, p in zip(axs, C.PATS):

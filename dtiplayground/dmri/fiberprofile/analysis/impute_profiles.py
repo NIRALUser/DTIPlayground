@@ -2350,8 +2350,10 @@ def parse_list(text, kind):
     return [kind(x) for x in str(text).split(",") if x.strip()]
 
 
-def dump_cells(out, scan, age_bin, pattern, truth, norm, dist, lname, gname, base, is_near, psd, gp, gsd, measure):
-    """--validate-dump-dir: the hidden cells of one pass with the inputs of an ensemble (npz, appended per call)."""
+def dump_cells(out, scan, age_bin, pattern, truth, norm, dist, lname, gname, base, is_near, psd, gp, gsd, measure,
+               pop=None):
+    """--validate-dump-dir: the hidden cells of one pass with the inputs of an ensemble (npz, appended per call);
+    *pop*: the population model's prediction alone (the local method replaces it within --max-distance in *base*)."""
     os.makedirs(out, exist_ok=True)
     cells = np.argwhere(~np.isnan(truth))
     if not len(cells):
@@ -2364,7 +2366,7 @@ def dump_cells(out, scan, age_bin, pattern, truth, norm, dist, lname, gname, bas
                         pattern=pattern[pi] if not measure else np.full(len(pi), "whole measure"),
                         truth=truth[pi, mi], mean=norm[0][pi, mi], sd=norm[1][pi, mi], dist=dist[pi, mi],
                         base=base[pi, mi], near=is_near[pi, mi], base_sd=psd[pi, mi], model_pred=gp[pi, mi],
-                        model_sd=gsd[pi, mi])
+                        model_sd=gsd[pi, mi], pop=(base if pop is None else pop)[pi, mi])
 
 
 def validate_pass(cohort, Y, hidden, configs, siren, epochs, features, cfg, dev, args, loc_sd, acc, by_loc, by_dist,
@@ -2472,7 +2474,7 @@ def validate_pass(cohort, Y, hidden, configs, siren, epochs, features, cfg, dev,
             sds[ekey] = np.where(ok, 1.0 / np.sqrt(wp + wg), psd)
             if getattr(args, "validate_dump_dir", None) and norm is not None:
                 dump_cells(args.validate_dump_dir, scan, age_bin, pattern, truth, norm, dist, lname, gname, base,
-                           is_near, psd, gp, gsd, metrics is not None)
+                           is_near, psd, gp, gsd, metrics is not None, pop=pop)
             ew = EnsembleWeights.parse("table", "reference" if (getattr(models_of.get(gname), "cfg", None) or {})
                                        .get("reference") else "cohort")
             w = ew.of(cohort.metrics, is_near, dist)

@@ -27,6 +27,7 @@
 \input{tables/macros_e4.tex}
 \input{tables/macros_o1o3.tex}
 \input{tables/macros_realmask.tex}
+\input{tables/macros_mr.tex}
 \newcommand{\ratio}{\ensuremath{\rho}}
 
 \title{Imputing diffusion profiles of white matter fiber tracts in early brain development:\\
@@ -561,6 +562,22 @@ the same cells (Appendix Table~\ref{tab:cap}), SIREN on the residuals up to 2\,m
 (\capSirenTwoGap{} vs \capSirenFourGap); for $k$NN the 4-mm limit was better for every pattern. The 4-mm limit of SIREN is
 therefore a compromise driven by the gap patterns.
 
+\paragraph{Cutoff sweep with refitted blend weights.} To separate the local step from its cutoff, development was rerun with the local fits at every distance and the PPCA
+prediction stored in the cell dumps (v17; 3 development $\times$ 3 training seeds of the transformer; the 4-mm runs of the
+first training seed reproduce the original runs within \mrReproDiff), and cutoffs of 2, 3, 4 and 6\,mm and none were
+rebuilt offline, with the weight table refitted for each (cross-fitted; bands by distance only; Appendix
+Table~\ref{tab:cutoff}; \path{scripts/v17_analysis.py}). SIREN beat PPCA alone within 2\,mm (pooled \mrDistSirA{} vs
+\mrDistPpcaA) but not at 2--4\,mm (\mrDistSirB{} vs \mrDistPpcaB; whole profiles \mrDistWholeSirB{} vs \mrDistWholePpcaB,
+regions \mrDistRegionSirB{} vs \mrDistRegionPpcaB, gaps \mrDistGapSirB{} vs \mrDistGapPpcaB). Alone, PPCA + SIREN was best
+with 4\,mm on the four patterns (\mrCutSirFourLocalAll) and with 2\,mm for whole profiles (\mrCutSirTwoLocalWhole{} vs
+\mrCutSirFourLocalWhole) and regions (\mrCutSirTwoLocalRegion{} vs \mrCutSirFourLocalRegion). In the learned blend the cutoff
+hardly mattered (\mrCutSirInfBlendAll--\mrCutSirThreeBlendAll{} from 3\,mm to none; 2\,mm \mrCutSirTwoBlendAll), With
+the local fit used at every distance, the weight rose monotonically ($w=\mrWInfA$, \mrWInfC, \mrWInfD, \mrWInfE{} and
+\mrWInfF{} at 0--0.5, 1--2, 2--3, 3--4 and 4--6\,mm, \mrWInfH{} at 10--20\,mm) and crossed 0.5 at 2--3\,mm. A cutoff only
+replaces the weights beyond it by those of the transformer's correction of PPCA ($\approx\mrWFourF$--\mrWFourH{} for
+4\,mm); within the cutoff the weights coincide with the no-cutoff weights by construction, since the local fit is only
+masked offline.
+
 \paragraph{Generic cohort imputers.} Standard imputers on the deviation matrix, with the same training scans as PPCA
 (Appendix Table~\ref{tab:baselines}), were clearly worse than the population model, except for the low-rank model, which
 is essentially the same model fitted differently: iterative SVD of rank \blSvdBestName{} reached \blSvdBest{} overall and
@@ -695,10 +712,16 @@ development \pcAWhole), and SIREN remained much better for gaps (\eOneKnnVsDefGa
 was again slightly better than fixed weights (\eOneFinalVsFixed, CI \eOneFinalVsFixedCi). Blending the transformer with
 PPCA + $k$NN instead of PPCA + SIREN, with the same table, gave \eOneFinalKnnVsKnn{} of PPCA + $k$NN's error (CI
 \eOneFinalKnnVsKnnCi). All ratios to the age-bin mean were higher than on the development draws (released default
-\eOneFinal{} overall, \eOneFinalOverallBC{} at 4--60 months; PPCA + SIREN \eOneDef{} and \eOneDefOverallBC); the
-untouched scans are those left after the development draws and lie farther from their bin means, but the relative gains
-between methods, which the paired ratios measure, reproduced within 0.002. The 0--3 month bin had only
-\eOneScansBinA{} scan per draw, so E1 speaks for 4--60 months. A weight table refitted on the untouched cells (cross-fitted) gave the same error as
+\eOneFinal{} overall vs \mrDropBlendDevAll; PPCA + SIREN \eOneDef{} vs \mrDropDefDevAll). Most of this drop comes from
+the score's equal weighting of the three age bins: the 0--3 month bin had only \eOneScansBinA{} scan per draw
+(\mrTestShareA\% of the hidden cells), yet carries a third of the score. Without that bin the released default reached
+\mrDropBlendTestNoA{} on the untouched scans against \mrDropBlendDevNoA{} on the development draws (PPCA + SIREN
+\mrDropDefTestNoA{} vs \mrDropDefDevNoA), and relative to the kernel age norm \mrDropBlendTestNoAK{} vs
+\mrDropBlendDevNoAK{} (PPCA + SIREN \mrDropDefTestNoAK{} vs \mrDropDefDevNoAK): a residual drop of about 2\%, which may
+reflect the design choices made on the development subjects. The relative gains between methods, which the paired
+ratios measure, reproduced within 0.002. E1 speaks for 4--60 months. Against the transformer alone, the released default
+had \mrTestBcpVsTfAll{} of its error (CI \mrTestBcpVsTfAllCi; whole profiles \mrTestBcpVsTfWhole, real masks
+\mrTestBcpVsTfReal; development \mrDevRefitVsTfAll; Appendix Table~\ref{tab:vstf}). A weight table refitted on the untouched cells (cross-fitted) gave the same error as
 the shipped table (\eOneRefitDump{} vs \eOneShippedDump), so the shipped weights are not overfitted to the development
 draws. Relative to the kernel age norm, which on these scans was \eOneKernelAlone{} of the age-bin mean's error, the released
 default reached \eOneKFinal{} overall and \eOneKFinalWhole{} for whole profiles (PPCA + $k$NN \eOneKKnnWhole, PPCA + SIREN
@@ -784,7 +807,12 @@ masks, the transformer alone matched or beat the blend with the shipped BCP tabl
 matched or beat it: \eThreeRefit{} overall against \eThreeShippedDump{} for the shipped table on the same cells, and
 \rmThreeRefitIn{} on the real masks in scope (per scan \rmThreeRefitVsTf{} of the transformer alone's error, CI
 \rmThreeRefitVsTfCi). Refitted on the target cohort, the table gives the stronger transformer more weight where it is
-better.
+better. Per scan against the transformer alone (Appendix Table~\ref{tab:vstf}), the refitted blend had
+\mrHbcdRefitVsTfAll{} of its error on the four patterns (CI \mrHbcdRefitVsTfAllCi) and \mrHbcdRefitVsTfReal{} on the
+real masks; with the transferred BCP weights it had \mrHbcdBcpVsTfAll{} on the four patterns, but \mrHbcdBcpVsTfRegion{} for
+regions (CI \mrHbcdBcpVsTfRegionCi) and \mrHbcdBcpVsTfReal{} for real masks (CI \mrHbcdBcpVsTfRealCi): transferred
+weights do not beat a much stronger transformer where it is strongest, and the weights should be refitted when the
+strength of the global model changes.
 
 \begin{table}[t]
 \centering\footnotesize
@@ -882,8 +910,30 @@ error/SD was \calFinalWholeRms{} for whole profiles and \calFinalRegionRms{} for
 \calFinalRegionCov\% of errors within 1.96 SD), \calFinalFamilyRms{} for a missing family (slightly too small SDs), and
 \calFinalNearRms{} within 0.5\,mm of an observed value (SDs about twice too large: the PPCA SD is an upper bound for
 locally imputed values); beyond 4\,mm it was \calFinalFarRms. The HBCD-reference blend was better calibrated for a missing
-family (\calRefFamilyRms). Users can treat the SDs as conservative near observed values and as about right elsewhere;
-a per-band rescaling is in Appendix Table~\ref{tab:calibband}.
+family (\calRefFamilyRms). Users can treat the SDs as conservative near observed values and as about right elsewhere.
+
+The released SD has two flaws: the local SD is the PPCA SD,
+which ignores the SIREN refinement, and the blend SD $\sqrt{(1-w)\sigma_b^2+w\sigma_g^2}$ is the variance of a mixture
+without its between-component term, not the error variance of the convex combination,
+$(1-w)^2\sigma_b^2+w^2\sigma_g^2+2w(1-w)\rho\sigma_b\sigma_g$. We therefore recalibrated the SDs on the cell dumps, per
+measure and distance band and cross-fitted by subject (\path{scripts/recalibration.py}; Appendix
+Tables~\ref{tab:recalband}--\ref{tab:recalrules}). With one scale factor per measure and band, the blend SD had an RMS
+error/SD of \mrCalDevRecRmsMin--\mrCalDevRecRmsMax{} and a coverage of \mrCalDevRecCovMin--\mrCalDevRecCovMax\% in every
+band on the development draws (published SD: \mrCalDevPubRmsMin--\mrCalDevPubRmsMax, \mrCalDevPubCovMin--\mrCalDevPubCovMax\%),
+\mrCalTestRecCovMin--\mrCalTestRecCovMax\% on the untouched test and \mrCalHbcdRecCovMin--\mrCalHbcdRecCovMax\% on HBCD, with the
+factors cross-fitted by subject within each cohort (development is not a test set). Fitted once on all development
+cells and transferred unchanged, the factors gave \mrCalTestTrCovMin--\mrCalTestTrCovMax\% on the untouched test and
+\mrCalHbcdTrCovMin--\mrCalHbcdTrCovMax\% on HBCD, lowest next to observed values (\mrCalHbcdTrNearCov\% within 0.5\,mm; real
+masks \mrCalHbcdTrRealCov\%). The recalibration is per band, not per pattern: pooled by pattern, the SD remained
+conservative for short gaps (RMS error/SD \mrCalDevRecGapRms, coverage \mrCalDevRecGapCov\%) and end gaps
+(\mrCalDevRecEndRms, \mrCalDevRecEndCov\%). The
+convex-combination SD with recalibrated components and a cross-fitted error correlation needed no final scaling
+(coverage \mrCalDevCvxCovMin--\mrCalDevCvxCovMax\%, HBCD \mrCalHbcdCvxCovMin--\mrCalHbcdCvxCovMax\%). By load, the recalibrated
+SD was slightly too narrow for the smallest HBCD real masks (\mrLoadHbcdRecA{} below 5\% of the scan hidden; convex
+\mrLoadHbcdCvxA). Precision weighting with the recalibrated SDs did not match the learned table (\mrRuleDevPrecRecVs{} of its
+error, CI \mrRuleDevPrecRecVsCi; with the error correlation \mrRuleDevPrecCorrVs; HBCD \mrRuleHbcdPrecRecVs): the per-cell SDs
+order the cells well enough for calibration but do not carry the relative accuracy of the two predictors as well as the
+directly fitted weights.
 
 \subsection{Downstream analyses}\label{sec:e4}
 
@@ -935,6 +985,17 @@ Appendix Table~\ref{tab:paired} and Appendix Fig.~\ref{fig:paired} collect the s
 bootstrap, the CIs were nearly identical to the per-pair CIs. Differences of 1--2\% (components, blend weights, epochs)
 were detectable because all settings saw the same hidden values; their practical relevance is small, and they were
 selected on the same draws.
+
+\paragraph{Training-seed variance.} The CIs above do not include the variance from network training. With three
+training seeds per fold and development seed (v17, 9 runs each of the 400-epoch transformer and the 60-epoch U-Net;
+Appendix Table~\ref{tab:trainvar}), the per-run ratios varied over training seeds by a factor of at most
+\mrTVTfVsUnetWholeSpread, small against the contrasts. With a nested bootstrap over subjects and training seeds, the
+transformer had \mrTVTfVsUnet{} of the U-Net's error alone (CI \mrTVTfVsUnetCi) and \mrTVTfVsUnetLearned{} in the learned
+blends, but \mrTVTfVsUnetWhole{} for whole profiles (CI \mrTVTfVsUnetWholeCi), where the U-Net is better; learned vs fixed
+weights \mrTVLearnedVsFixed{} (CI \mrTVLearnedVsFixedCi); the learned blend vs PPCA + SIREN \mrTVBlendVsDef{} and vs the
+transformer alone \mrTVBlendVsTf. On the untouched subjects (U-Net runs on seeds 3--5, paired on the same cells with the
+transformer of E1) the transformer had \mrUEOneTfVsUnet{} of the U-Net's error (CI \mrUEOneTfVsUnetCi) and
+\mrUEOneTfVsUnetWhole{} for whole profiles (CI \mrUEOneTfVsUnetWholeCi); the learned blends \mrUEOneLearnedTfVsUnet.
 
 \section{Discussion}
 
@@ -1025,7 +1086,9 @@ with about \oNH{} and \oPairTKnn{} with about \oNT{} (norm and PPCA refitted on 
 In a large multi-site cohort (HBCD) the population model gained little for spatially clustered missingness (regions
 \eThreeKnnRegion, real masks \rmThreeKnnIn{} for PPCA + $k$NN), so a GPU-trained transformer is worth its cost there. Keep the three broad age bins: finer bins did not
 help under the population model.
-\item \emph{If short gaps along profiles matter}, use SIREN on the residuals instead (a combination of $k$NN for whole tracts and SIREN within 2\,mm for gaps is plausible
+\item \emph{If short gaps along profiles matter}, use SIREN on the residuals instead; used alone for whole missing
+tracts, limit it to about 2\,mm (the 4-mm default is a compromise for gaps), whereas in the blend with the transformer
+its cutoff hardly matters (Appendix Table~\ref{tab:cutoff}) (a combination of $k$NN for whole tracts and SIREN within 2\,mm for gaps is plausible
 but was not evaluated).
 \item \emph{With a GPU}, blend with a transformer trained to correct the population model, with weights growing with the
 distance to the nearest observed value (the default of DTIPlayground 0.9.8); this is most valuable when whole measure
@@ -1068,9 +1131,9 @@ repository under \path{papers/ProfileImputation} (\path{scripts/run_all.sh}). A 
 aggregated validation results of all runs (by pattern, measure, age bin, tract and distance), the aggregate tables behind
 the paper's tables and figures, and the processing code (model fitting, registration, registration QC, profile
 extraction and profile QC, and the \path{dmriprep} protocol). Participant-level profiles and per-scan results of neither cohort
-are redistributed; the paired per-scan statistics can be recomputed only with access to the cohorts. Whether the
-trained models (population model, transformer) can be shared is being clarified with the data providers
-\todo{author: model sharing}. BCP data are available through the NIMH Data Archive (NDA) \todo{author: NDA collection
+are redistributed; the paired per-scan statistics can be recomputed only with access to the cohorts. Trained models
+are not shared, because they are derived from participant-level data; they can be retrained with the released code on
+data obtained under the cohorts' data use agreements. BCP data are available through the NIMH Data Archive (NDA) \todo{author: NDA collection
 ID, if cited}; the profiles used here were processed by the BCP imaging core from the study's imaging data. HBCD data (release v2.0) are
 available through the NIH Brain Development Cohorts (NBDC) Data Sharing Platform under its data use agreement
 \todo{author: DUA or study number, if required}.
@@ -1388,6 +1451,60 @@ E5; HBCD: E3).}\label{tab:realall}
 \caption{Real-mask pattern by donor load (tracts missing in the donor; all donors), with the share of the real-mask
 cells; error relative to the age-bin mean.}\label{tab:realload}
 \resizebox{\textwidth}{!}{\input{tables/realmask_load.tex}}
+\end{table}
+
+\begin{table}[h]
+\centering\footnotesize
+\caption{Blends against the transformer alone: geometric mean ratio of per-scan errors (blend / transformer) with
+95\% subject-bootstrap CI.}\label{tab:vstf}
+\resizebox{\textwidth}{!}{\input{tables/mr_vs_transformer.tex}}
+\end{table}
+
+\begin{table}[h]
+\centering\footnotesize
+\caption{Calibration of the SDs per distance band before and after recalibration (per measure $\times$ band,
+cross-fitted by subject): RMS of error/SD / \% of errors within 1.96 SD, four patterns and families.}\label{tab:recalband}
+\resizebox{\textwidth}{!}{\input{tables/mr_calib_band.tex}}
+\end{table}
+
+\begin{table}[h]
+\centering\footnotesize
+\caption{Calibration of the blend SD on the real masks by the share of the scan hidden.}\label{tab:recalload}
+\resizebox{\textwidth}{!}{\input{tables/mr_calib_load.tex}}
+\end{table}
+
+\begin{table}[h]
+\centering\footnotesize
+\caption{Blend rules on the cell dumps: score of the four patterns and paired ratio against the learned table
+(95\% subject-bootstrap CI).}\label{tab:recalrules}
+\resizebox{\textwidth}{!}{\input{tables/mr_rules.tex}}
+\end{table}
+
+\begin{table}[h]
+\centering\footnotesize
+\caption{Error relative to the leave-subject-out kernel age norm (cell dumps).}\label{tab:kernel3}
+\resizebox{\textwidth}{!}{\input{tables/mr_kernel.tex}}
+\end{table}
+
+\begin{table}[h]
+\centering\footnotesize
+\caption{Absolute RMSE in native units (four patterns), per age bin.}\label{tab:abs3}
+\resizebox{\textwidth}{!}{\input{tables/mr_absolute.tex}}
+\end{table}
+
+\begin{table}[h]
+\centering\footnotesize
+\caption{Cutoff of the local step (v17; 3 development $\times$ 3 training seeds): score of PPCA + local alone and of the
+learned blend refitted for each cutoff.}\label{tab:cutoff}
+\input{tables/mr_cutoff.tex}
+\end{table}
+
+\begin{table}[h]
+\centering\footnotesize
+\caption{Network contrasts with training-seed variance (v17): geometric mean ratio of per-scan errors (B / A), CI from a
+nested bootstrap over subjects and training seeds, spread of the per-run ratio over training seeds (mean over
+development seeds of the SD, as a factor) and number of runs.}\label{tab:trainvar}
+\resizebox{\textwidth}{!}{\input{tables/mr_trainvar.tex}}
 \end{table}
 
 \end{document}

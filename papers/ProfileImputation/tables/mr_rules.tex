@@ -1,0 +1,13 @@
+\begin{tabular}{lcccccc}
+\toprule
+ & \multicolumn{2}{c}{BCP development} & \multicolumn{2}{c}{BCP untouched test} & \multicolumn{2}{c}{HBCD} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Blend rule & Four patterns & vs learned & Four patterns & vs learned & Four patterns & vs learned \\
+\midrule
+Learned table (cross-fitted) & 0.569 & 1 & 0.633 & 1 & 0.545 & 1 \\
+Fixed 0.25/0.75 & 0.576 & 1.013 [1.011, 1.016] & 0.639 & 1.012 [1.009, 1.015] & 0.559 & 1.024 [1.020, 1.029] \\
+Precision, published SDs & 0.588 & 1.027 [1.024, 1.031] & 0.649 & 1.024 [1.020, 1.028] & 0.563 & 1.033 [1.029, 1.037] \\
+Precision, recalibrated SDs & 0.594 & 1.035 [1.031, 1.040] & 0.654 & 1.032 [1.028, 1.036] & 0.571 & 1.045 [1.040, 1.051] \\
+Correlated precision, recalibrated & 0.584 & 1.024 [1.020, 1.028] & 0.648 & 1.027 [1.022, 1.033] & 0.586 & 1.056 [1.047, 1.065] \\
+\bottomrule
+\end{tabular}

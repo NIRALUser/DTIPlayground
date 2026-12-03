@@ -42,10 +42,31 @@ Figure, table and section numbers are unchanged (43 pages).
 - Only aggregate data are shared, for both cohorts. Participant-level profiles and per-scan results of neither cohort
   are redistributed.
 - The aggregate dataset is on Zenodo: https://doi.org/10.5281/zenodo.24110365.
-- Whether the trained models can be shared is being clarified with the data providers.
+- Trained models are not shared, because they are derived from participant-level data. They can be retrained with the
+  released code on data obtained under the cohorts' data use agreements.
 
 **Author placeholders still open:**
 - the Zenodo DOI of the software release;
 - the NDA collection ID and the HBCD DUA;
-- model sharing;
 - CRediT and competing interests.
+
+---
+
+## Addendum: analyses added after an additional technical review
+
+An additional technical review asked for analyses that also concern this manuscript. They were added
+here with the same scripts, so that the two papers stay consistent:
+
+- `scripts/review_m1_tables.py`, `scripts/recalibration.py`, `scripts/v17_analysis.py`;
+- new GPU runs in `ImputeValidation/v17`.
+
+| Analysis | Where |
+|---|---|
+| Blends vs the transformer alone, per scan. On HBCD, transferred BCP weights do not beat the transformer for regions (1.011) or real masks (1.012); refitted weights do (0.939 overall). | Sec. 4.7, Table A24 |
+| Development-to-test drop. It is mostly the equal weighting of age bins with one 0–3 month scan per draw. At 4–60 months: 0.586 vs 0.575 (kernel norm: 0.620 vs 0.607). | Sec. 4.5 |
+| SD recalibration per measure × band (cross-fitted). Coverage 94–96% in every band on development, test and HBCD. The convex-combination SD needs no final scaling. The SD is slightly narrow for the smallest HBCD real masks. Precision weighting with recalibrated SDs is still worse than the learned table. | Sec. 4.9, Tables A25–A27 |
+| Kernel-norm ratios and absolute RMSE for development, test and HBCD | Tables A28–A29 |
+| Cutoff sweep of the local step, with weights refitted per cutoff. SIREN beats PPCA alone only within 2 mm. Alone, 2 mm is best for whole profiles and regions. In the blend the cutoff hardly matters, and the weights cross at 2–3 mm for every cutoff. | Sec. 4.1, Table A30, recommendation 3 |
+| Training-seed variance (3 × 3 runs, nested bootstrap). The spread is ≤0.6%. Transformer/U-Net: 0.942 overall, 1.028 for whole profiles. On the untouched test, 0.951 and 1.041. | Sec. 4.11, Table A31 |
+
+The bibliography entry of Dean et al. was also corrected (author suffix).

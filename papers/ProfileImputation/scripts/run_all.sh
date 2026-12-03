@@ -18,6 +18,8 @@ if [ -z "$QUICK" ]; then
   done
   $PY dump_analysis.py bcp e1 e3 > cache/dump_analysis.log 2>&1
   $PY realmask.py e1 e3 > cache/realmask.log 2>&1
+  $PY recalibration.py bcp e1 e3 > cache/recalibration.log 2>&1
+  $PY v17_analysis.py > cache/v17_analysis.log 2>&1
   $PY batch_check.py > cache/batch_check.log 2>&1
   $PY baselines.py bcp > cache/baselines_bcp.log 2>&1
   $PY o1_o3.py o1 o3 > cache/o1o3.log 2>&1
@@ -33,6 +35,7 @@ $PY revision_tables.py > cache/revision_tables.log 2>&1
 $PY v16_tables.py > cache/v16_tables.log 2>&1
 $PY e4_tables.py > cache/e4_tables.log 2>&1
 $PY realmask_tables.py > cache/realmask_tables.log 2>&1
+$PY review_m1_tables.py > cache/review_m1_tables.log 2>&1
 $PY o1o3_tables.py > cache/o1o3_tables.log 2>&1
 $PY make_figures.py > cache/make_figures.log 2>&1
 cd ..

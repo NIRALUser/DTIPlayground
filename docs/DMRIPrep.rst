@@ -165,7 +165,8 @@ image, which are also columns of the QC_Report CSV and of the cohort table of a 
 - `stripped_volumes.txt` (folder of EDDYMOTION_Correct): the number of volumes of the baseline-only image removed at
   the end of eddy.
 
-See the `README <https://github.com/NIRALUser/DTIPlayground/blob/master/README.md>`_ for the details of each column.
+See :doc:`QCMetrics` for every column, what it measures and how to read it, the contents of the QC report and
+the cohort QC table of a batch.
 
 5. run-dir - Run output directory
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -193,8 +194,8 @@ an opposite phase encoded run as pairs, with SUSCEPTIBILITY_Correct. The output
 of each dataset is in `<output_dir>/sub-<label>/[ses-<label>/]dwi/<dataset id>/` (the usual `dmriprep run` output);
 `<output_dir>/batch/` holds the manifest, the protocols of the datasets and their state. `--dry-run` lists the
 datasets grouped by acquisition. Running the command again processes only the datasets that are not done;
-`dmriprep batch-status <output_dir>` shows their state. The `group` level writes a QC table of the cohort and the
-datasheet for `dmrifiberprofile`.
+`dmriprep batch-status <output_dir>` shows their state. The `group` level writes a QC table of the cohort (see
+:doc:`QCMetrics`) and the datasheet for `dmrifiberprofile`.
 
 `run-batch` does the same for datasets listed in a datasheet (columns `id`, `image_1`, optionally `image_2`,
 `protocol`, `output_dir`, `overrides`)::

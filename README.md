@@ -462,7 +462,7 @@ Consult those two files rather than this list.
 
 ## Acknowledgements
 
-This software has been supported by the following NIH grants: R01HDO55741, U54HDO79124, R01EB021391,
+This software has been supported by the following NIH grants: R01HD055741, U54HD079124, R01EB021391,
 P50HD103573.
 
 ## License

@@ -3,6 +3,9 @@
 All notable changes to DTI Playground. The versions are those of `dtiplayground` on PyPI and of the
 `niraluser/dtiplayground` Docker image; `dmriprep`, `dmrifiberprofile` and `dmriplayground` share them.
 
+##### 2026-12-08 (v0.9.17)
+- DTI_Register TensorSVF: new anisotropy magnitude term, `tensorRegAnisotropyWeight` (default 2). The tensor term matches the orientation of the tensors (normalised deviatoric part), not the strength of their anisotropy. Across a thin tract (cingulum, arcuate, optic tract) the orientation is nearly constant, so the tract centre was often missed: on the BCP cohort the FA along the cingulum was lower and less consistent than with DTI-Reg. The new term centres these tracts. On 138 scans of ABCD, BCP, HBCD and VSA the FA tract profiles now match the IBIS normative profiles as well as with DTI-Reg (median r 0.893 vs 0.891; 0.846 before). The white matter angle stays lower than with DTI-Reg in every scan (median 8.6 deg vs 10.4; 7.2 before), and the ventricle overlap is kept (Dice 0.80 vs 0.70). MD profiles are unchanged and better than with DTI-Reg. The cost is a higher sensitivity to the ventricle size, about half that of DTI-Reg. `tensorRegAnisotropyWeight: 0` gives the earlier registration. Study write-up: "Thin tracts: the anisotropy magnitude term" in `docs/RegistrationStudy.rst`
+
 ##### 2026-11-27 (v0.9.16)
 - `dmrifiberprofile run -i <folder>` and `make-datasheet` have `--registration-folder NAME` too (a folder name or a pattern, as for `qc-registration`): the registration outputs -- the displacement field in native space (`useDisplacementField: true`), every image in atlas space -- are only taken from below the folders of that name. A scan registered more than once (two runs of DTI_Register in two folders) was left out of the detected datasheet before (two files for one column)
 

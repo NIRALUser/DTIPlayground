@@ -3,8 +3,9 @@ DTI registration study
 
 This page documents the study (2026-11-08 to 2026-11-10) that replaced the FA-only DTI-Reg registration of
 DTI_Register by **TensorSVF**, a diffeomorphic registration of the tensors with an optional free water term. It also
-covers the tensor frame correction (``tensorFlip rotation``). The results set the defaults of DTI_Register (v0.9.11 to
-v0.9.13; see `DTI_Register <https://github.com/NIRALUser/DTIPlayground/tree/master/dtiplayground/dmri/preprocessing/modules/DTI_Register>`_).
+covers the tensor frame correction (``tensorFlip rotation``) and a follow-up study (December 2026) that added an
+anisotropy magnitude term for thin tracts (`Thin tracts: the anisotropy magnitude term`_). The results set the
+defaults of DTI_Register (v0.9.11 to v0.9.13 and v0.9.17; see `DTI_Register <https://github.com/NIRALUser/DTIPlayground/tree/master/dtiplayground/dmri/preprocessing/modules/DTI_Register>`_).
 
 Goal
 ----
@@ -222,14 +223,98 @@ of the reference at the same positions must be 0.25 or more. The threshold was c
 - 0.30 to 0.61 after the initial affine;
 - 0.45 to 0.85 after the registration.
 
+Thin tracts: the anisotropy magnitude term
+------------------------------------------
+
+**Problem.** The full BCP cohort (424 scans) was registered with both DTI-Reg and TensorSVF (the defaults above), and
+both were checked with ``qc-registration`` and the profile QC. TensorSVF lowered the white matter angle in 99% of the
+scans (median 18.3 to 15.7 deg in the QC measure), but the FA correlation with the bin mean dropped in 99.5% of the
+scans (0.835 to 0.779). The FA tract profiles were also less consistent between subjects (median correlation with
+the bin mean profile 0.891 to 0.875), most of all in the cingulum (CGC_L 0.85 to 0.67), where the FA along the body
+of the tract was about 0.05 lower.
+
+**Cause.** The tensor term matches the *normalised* deviatoric tensors, i.e. orientation and shape but not the
+strength of the anisotropy. Across a thin tract the orientation is almost constant: from the core of the cingulum into
+its partial volume edge the principal direction stays anterior-posterior. The term therefore has little to say about
+where the tract centre is, while the FA (which DTI-Reg registers) peaks there. In 16 re-registered BCP scans the
+cingulum was not shifted (no mean offset; the highest FA within 3 mm of the atlas tract was the same with both
+methods), but its centre was missed more often, so the FA sampled along the atlas tract was lower (CGC_L body 0.481
+with DTI-Reg, 0.417 with TensorSVF). Two other explanations were ruled out on the same scans:
+
+- the free water term: the same drop without it (0.421);
+- the stiffness of the deformation: ``tensorRegRegularization`` 0.05 and 0.02 recovered only a quarter of the gap
+  (0.429, 0.436), worsened the angle along the tract and brought the minimum Jacobian to 0.04 and 0.01.
+
+**Fix.** A term that also matches the magnitude of the deviatoric log tensor,
+``w_mag (|dev L'| - |dev L_r|)^2`` (``tensorRegAnisotropyWeight``), centres thin tracts. A phantom test (a thin
+tract moved inside a wider weakly anisotropic band of the same orientation) shows the mechanism: without the term the
+registration does not move (0.0 voxels), with ``w_mag 2`` it finds the 2 voxel shift.
+
+**Evaluation.** All scans of the study (138; DTI-Reg re-run) were registered with weights 0 (the earlier default),
+1, 2 and 3, and with a variant of weight 2 that switches the term off near the ventricles (0 within 3 mm, full weight
+from 6 mm). Besides the measures above, the FA and MD profiles of the 69 atlas tracts (sampled as EXTRACT_Profile
+does) were compared with the IBIS normative profiles of the age bin (correlation r of the profile shapes, and the mean
+\|z\| of the profile values). Medians over the scans:
+
+===============================================  ========  ==========  =========  ========  ================  ===========  ==========  ===============
+method                                           WM angle  periventr.  FA NCC     vent.     FA profile        tracts with  MD profile  synthetic
+                                                 (deg)     WM (deg)               Dice      r (\|z\|)         FA r above   r           WM / pvWM
+                                                                                                              DTI-Reg                  error (mm)
+===============================================  ========  ==========  =========  ========  ================  ===========  ==========  ===============
+DTI-Reg                                          10.40     13.47       0.844      0.70      0.891 (1.26)      --           0.737       0.71 / 0.78
+TensorSVF, ``w_mag 0`` (v0.9.13 to v0.9.16)      **7.18**  **10.00**   0.784      **0.81**  0.846 (1.35)      1            0.774       **0.26 / 0.41**
+TensorSVF, ``w_mag 1``                           7.93      10.54       0.836      0.80      0.880 (1.11)      28           **0.777**   0.30 / 0.47
+TensorSVF, ``w_mag 2`` (default)                 8.61      11.10       0.852      0.80      0.893 (1.03)      41           0.775       0.36 / 0.53
+TensorSVF, ``w_mag 3``                           9.21      11.63       **0.860**  0.79      **0.900 (0.99)**  **52**       0.773       0.39 / 0.56
+TensorSVF, ``w_mag 2``, off near the ventricles  8.22      10.25       0.842      0.80      0.881 (1.11)      26           0.774       0.29 / 0.42
+===============================================  ========  ==========  =========  ========  ================  ===========  ==========  ===============
+
+All free water weight 1. The synthetic errors are those of the synthetic ventricle test above (the DTI-Reg value is
+from the first study). No method folded.
+
+FA profile r of the tracts that the term helps most:
+
+======================  ===========  ===========  ===========
+tract                   DTI-Reg      ``w_mag 0``  ``w_mag 2``
+======================  ===========  ===========  ===========
+CGC_L / CGC_R           0.88 / 0.88  0.72 / 0.77  0.87 / 0.89
+CG_orbitofrontal_L / R  0.85 / 0.83  0.67 / 0.62  0.81 / 0.82
+Arc_FT_L / R            0.70 / 0.80  0.48 / 0.69  0.74 / 0.82
+Optic_Tract_L / R       0.84 / 0.75  0.68 / 0.55  0.76 / 0.68
+======================  ===========  ===========  ===========
+
+White matter angle per study (deg):
+
+=====  =======  ===========  ===========  ===========  ===========
+study  DTI-Reg  ``w_mag 0``  ``w_mag 1``  ``w_mag 2``  ``w_mag 3``
+=====  =======  ===========  ===========  ===========  ===========
+ABCD   11.5     7.7          8.5          9.3          10.0
+BCP    8.5      5.9          6.1          6.4          6.7
+HBCD   12.7     8.8          8.8          9.1          9.6
+VSA    10.4     7.1          8.1          8.8          9.4
+=====  =======  ===========  ===========  ===========  ===========
+
+- The term trades white matter angle for FA alignment. With ``w_mag 2`` the FA profiles match the normative
+  profiles as well as with DTI-Reg (better in all four studies by \|z\|), and TensorSVF keeps a lower angle than DTI-Reg
+  in every scan and its ventricle overlap. The angle cost is small in BCP and largest in ABCD and VSA.
+- The MD profiles are better with every TensorSVF variant than with DTI-Reg; the term does not change them.
+- The term makes the registration more sensitive to the ventricle size (the FA of the periventricular white matter
+  changes with it), about half of DTI-Reg's sensitivity at ``w_mag 2``. Switching it off near the ventricles removes
+  most of that, but also its gain in the optic tracts, which run along the ventricles; it was not adopted.
+- The optic tracts stay below DTI-Reg with every weight.
+
+``tensorRegAnisotropyWeight: 2`` is the default since v0.9.17; ``0`` gives the earlier registration (the lowest
+angle, when the FA along thin tracts matters less).
+
 Defaults
 --------
 
-Since v0.9.13 the DTI_Register defaults are the settings of this study:
+Since v0.9.13 the DTI_Register defaults are the settings of this study (with the anisotropy term since v0.9.17):
 
 - ``method: TensorSVF``;
 - ``tensorFlip`` empty, which means ``rotation`` (or ``auto`` when ``initialAffine`` is none);
 - ``freeWater: auto`` (FWf for multi-shell scans, the tensors only for single shell) with ``freeWaterWeight: 1``;
+- ``tensorRegAnisotropyWeight: 2`` (since v0.9.17; 0 before);
 - ``tensorRegRegularization: 0.15``, ``tensorRegSmoothing: 0.5``, ``tensorRegLevels: 4x2x1``,
   ``tensorRegIterations: 200x150x100``;
 - BRAINSFit ``Rigid,Affine`` with ``BRAINSFitSamplingPercentage: 0.5`` (reproducible initial affines).
@@ -238,4 +323,5 @@ Give a ``referenceNormativeModel`` and the age of each scan so that it is regist
 bin, as in the study.
 
 The scripts, per-scan scores and run parameters are kept in ``/NIRAL/devel/linux/DTI/test-DWI/RegistrationStudy``
-(NIRAL); its README describes the files and the score columns.
+(NIRAL); its README describes the files and the score columns. Those of the anisotropy term study are in its
+subfolder ``dec2026_anisotropy``.

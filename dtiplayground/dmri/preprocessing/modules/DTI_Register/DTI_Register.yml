@@ -265,6 +265,13 @@ protocol:
         description: Weight of the free water term (1 - larger weights overlap the ventricles slightly more but align the white matter of small ventricles worse)
         tag:
           - TensorSVF
+      tensorRegAnisotropyWeight:
+        type: number
+        caption: Anisotropy Weight
+        default_value: 2.0
+        description: Weight of the anisotropy magnitude term, which centres thin tracts such as the cingulum (2; 0 matches the orientation only, as before v0.9.17 - the best white matter angle, but lower FA along thin tracts)
+        tag:
+          - TensorSVF
       tensorRegRegularization:
         type: number
         caption: Regularization

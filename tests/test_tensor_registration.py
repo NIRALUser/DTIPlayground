@@ -124,6 +124,28 @@ class TestTensorRegistration(unittest.TestCase):
         err = lambda L: float(np.linalg.norm((L - Lr)[wm], axis=(-1, -2)).mean())
         self.assertLess(err(moved), 0.3 * err(Ls))
 
+    def test_anisotropy_term_centres_a_thin_tract(self):
+        """A thin strongly anisotropic tract inside a wider weakly anisotropic band of the same orientation (as the
+        cingulum): the orientation term alone has nothing to align when only the tract moves, the anisotropy
+        magnitude term (w_mag, default 2) finds the shift."""
+        def phantom(x0, shape=(24, 24, 24)):
+            X, Y, Z = np.meshgrid(*[np.arange(n) - (n - 1) / 2 for n in shape], indexing='ij')
+            T = np.zeros(shape + (3, 3)) + np.eye(3) * 0.8
+            T[(np.abs(X) < 7) & (np.abs(Y) < 3)] = 0.7 * np.eye(3) + np.diag([0, 0, 0.4])  # band, FA 0.27
+            T[(np.abs(X - x0) < 1.6) & (np.abs(Y) < 3)] = 0.3 * np.eye(3) + np.diag([0, 0, 1.4])  # tract, FA 0.8
+            return T
+        T, S = phantom(0.0), phantom(2.0)  # subject: the tract 2 voxels further along x, the band unchanged
+        tract = tr.fa_of(T) > 0.5
+        self.assertEqual(tr.DEFAULTS['w_mag'], 2.0)
+        shifts = {}
+        for w_mag in (0.0, tr.DEFAULTS['w_mag']):
+            params = dict(levels=(2, 1), iters=(60, 40), w_reg=0.05, smooth=0.5, w_mag=w_mag)
+            u, _ = tr.register_arrays(tr.logm(T), tr.logm(S), np.ones(T.shape[:3], np.float32), np.eye(3), params,
+                                      tr.resolve_device('cpu'))
+            shifts[w_mag] = float(np.median(u[tract][:, 0]))
+        self.assertLess(abs(shifts[0.0]), 0.5)
+        self.assertAlmostEqual(shifts[2.0], 2.0, delta=0.5)
+
     def test_reads_tensors_in_mm2_per_s_and_in_1e3_units(self):
         T = tensor_field((8, 8, 8))
         with tempfile.TemporaryDirectory() as d:
@@ -199,6 +221,7 @@ class TestFreeWaterMaps(unittest.TestCase):
         protocol = yaml.safe_load(open(yml))['protocol']
         self.assertEqual(protocol['method']['default_value'], 'TensorSVF')
         self.assertIsNone(protocol['tensorFlip']['default_value'])
+        self.assertEqual(protocol['tensorRegAnisotropyWeight']['default_value'], 2.0)
         with tempfile.TemporaryDirectory() as d:
             m = self._module({'tensorFlip': None}, d)
             m.output_dir = d

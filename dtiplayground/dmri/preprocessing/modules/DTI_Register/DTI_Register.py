@@ -189,6 +189,7 @@ class DTI_Register(prep.modules.DTIPrepModule):
                       smooth=float(self.protocol.get('tensorRegSmoothing', 0.5)),
                       levels=self.intList(self.protocol.get('tensorRegLevels', '4x2x1')),
                       iters=self.intList(self.protocol.get('tensorRegIterations', '200x150x100')),
+                      w_mag=float(self.protocol.get('tensorRegAnisotropyWeight', 2.0)),
                       w_fw=float(self.protocol.get('freeWaterWeight', 1.0)) if movingFW else 0.0)
         if len(params['levels']) != len(params['iters']):
             raise Exception("tensorRegLevels ({}) and tensorRegIterations ({}) need the same number of levels".format(

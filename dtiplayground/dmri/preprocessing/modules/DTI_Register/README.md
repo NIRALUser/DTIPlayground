@@ -47,6 +47,7 @@ The age is taken from the first of these that has one: the protocol `age` (or th
 - freeWater (TensorSVF): auto (default: the FW-tensor fraction `<prefix>FWf` of the folder of the input DTI, else the NODDI fraction `<prefix>NODDI_FWF`, each when the folder of the reference tensor has its mean map `FWF_mean` / `NODDI_FWF_mean`; otherwise the tensors only), FWf, NODDI_FWF (an error when missing), or none
 - freeWaterImage, referenceFreeWater (TensorSVF): the free water map of the DTI and the reference mean map, when they are not found as above
 - freeWaterWeight (TensorSVF): weight of the free water term, default 1 (2 overlaps the ventricles slightly more, but aligns the white matter of scans with small ventricles worse)
+- tensorRegAnisotropyWeight (TensorSVF): weight of the anisotropy magnitude term, default 2. The orientation term alone doesn't centre thin tracts (cingulum, arcuate, optic tract), whose orientation is constant across them; this term does. 0 gives the registration before v0.9.17 (best white matter angle, lower FA along thin tracts)
 - tensorRegRegularization (TensorSVF): smoothness weight of the velocity field, default 0.15 (below 0.1 the deformation may fold)
 - tensorRegSmoothing (TensorSVF): Gaussian sigma (voxels) of the velocity field, default 0.5
 - tensorRegLevels, tensorRegIterations (TensorSVF): resolution levels (downsampling factors) and iterations per level, default 4x2x1 and 200x150x100

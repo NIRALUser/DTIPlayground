@@ -13,6 +13,7 @@
 #
 #     |dev L'/|dev L'| - dev L_r/|dev L_r||^2 |dev L_r|^2      orientation and shape of the tensors (normalised
 #                                                               deviatoric part), weighted by the reference anisotropy
+#   + w_mag (|dev L'| - |dev L_r|)^2                            anisotropy magnitude
 #   + w_fw (C_s(x + u) - C_r(x))^2                              free water fraction (subject map, reference mean map)
 #   + w_reg |grad v|^2
 #
@@ -20,6 +21,11 @@
 #   the reference (age, resolution); the free water term aligns the ventricles. Evaluated on 139 scans of 4 studies
 #   (0-12 years) against DTI-Reg (ANTS on FA) and DTI-TK: white matter principal direction angle 7.2 deg vs 10.5 deg
 #   (DTI-Reg) and 8.0 deg (DTI-TK), ventricle overlap (Dice) with the free water term 0.81 vs 0.70.
+#   The orientation is nearly constant across a thin tract (cingulum, arcuate, optic tract), so the normalised term
+#   alone does not centre it: FA sampled along such tracts was lower and less consistent than with DTI-Reg. The
+#   anisotropy magnitude term (w_mag 2, the default since v0.9.17) centres them: on 138 scans the FA tract profiles
+#   matched the IBIS normative profiles as well as with DTI-Reg (median r 0.893 vs 0.891; 0.846 without the term),
+#   at a white matter angle of 8.6 deg (7.2 without the term, 10.4 with DTI-Reg), ventricle Dice 0.80.
 #
 #   The total transform aff(x + u(x)) is written as a displacement field on the reference grid (for every reference
 #   position, the displacement to the corresponding position in the DTI, as DTI-Reg writes it), its inverse on the grid
@@ -33,7 +39,7 @@ from pathlib import Path
 
 import numpy as np
 
-DEFAULTS = dict(w_fw=1.0, w_reg=0.15, smooth=0.5, levels=(4, 2, 1), iters=(200, 150, 100), lr=0.5, steps=7, vstride=2)
+DEFAULTS = dict(w_mag=2.0, w_fw=1.0, w_reg=0.15, smooth=0.5, levels=(4, 2, 1), iters=(200, 150, 100), lr=0.5, steps=7, vstride=2)
 BACKGROUND_MD = 0.02  # isotropic tensor (1e-3 mm^2/s) of the background: no deviatoric part
 
 
@@ -240,6 +246,8 @@ def register_arrays(Lr, Ls, mask, grid_matrix, params, device, fw_ref=None, fw_s
             ns = dv.square().sum((-1, -2)).add(1e-8).sqrt()
             diff = (dv / ns[..., None, None] - dev_r_unit).square().sum((-1, -2))
             loss = (diff * nr.square() * mm).sum() / n
+            if p['w_mag']:  # anisotropy magnitude: centres thin tracts, whose orientation is constant across them
+                loss = loss + p['w_mag'] * ((ns - nr).square() * mm).sum() / n
             if use_fw:
                 fw = _sample(A['fws'], u, ident)
                 loss = loss + p['w_fw'] * (((fw - A['fwr']) ** 2)[0, 0] * mm).sum() / n

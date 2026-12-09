@@ -3,6 +3,21 @@
 All notable changes to DTI Playground. The versions are those of `dtiplayground` on PyPI and of the
 `niraluser/dtiplayground` Docker image; `dmriprep`, `dmrifiberprofile` and `dmriplayground` share them.
 
+##### 2026-12-09 (v0.9.18)
+- Web UI (DTIPlaygroundLab, `dmriplayground`), new pages:
+  - QC Results: the QC of a run, of a batch dataset or of the fiber profiles (eddy motion, image QC, DTI fit, denoising/Gibbs, registration QC, profile QC, logs), with sortable tables, per-volume charts and image galleries. Large tables and logs are read in parts, so profile QC tables of several hundred MB open
+  - Batch Dashboard: the status, logs (SLURM tasks included) and group QC of a `dmriprep bids` / `run-batch` output folder
+  - Command Builder: forms for the dmriprep batch commands and the fiber profile tools, built from their own command line options, with a local or SLURM (`sbatch`) command
+  - Running Processes: the runs started from the web UI, which can be cancelled there
+- Web UI, other changes:
+  - DMRI Prep and Fiber Profile share one pipeline page and run monitor. The fiber profile page can take the datasheet written by a dmriprep batch
+  - The tract viewer opens one or several fiber files from the server, including the legacy VTK files DTIPlayground writes
+  - Protocol forms have file and folder pickers for module options of those types (e.g. the EXTRACT_Profile mask)
+  - Options that depend on other fields are reset when their value is no longer offered (e.g. the MULTI_SHELL_Estimate model after switching the tool to amico)
+  - An emptied index list (MANUAL_Exclude `gradientsToExclude`) is sent as an empty list; it made the run fail before
+  - Fixes: crashes on boolean conditions in module definitions and in the protocol panels; slice requests with fractional indices for odd image sizes (HTTP 500); log polling of a finished run stopping the next one; rendered markdown is sanitized
+- Documentation: "Building a normative model" in `docs/DMRIPrep.rst`, how to build the age-binned reference model of DTI_Register (`referenceNormativeModel`) with `dmrifiberprofile qc-registration --build-normative`
+
 ##### 2026-12-08 (v0.9.17)
 - DTI_Register TensorSVF: new anisotropy magnitude term, `tensorRegAnisotropyWeight` (default 2). The tensor term matches the orientation of the tensors (normalised deviatoric part), not the strength of their anisotropy. Across a thin tract (cingulum, arcuate, optic tract) the orientation is nearly constant, so the tract centre was often missed: on the BCP cohort the FA along the cingulum was lower and less consistent than with DTI-Reg. The new term centres these tracts. On 138 scans of ABCD, BCP, HBCD and VSA the FA tract profiles now match the IBIS normative profiles as well as with DTI-Reg (median r 0.893 vs 0.891; 0.846 before). The white matter angle stays lower than with DTI-Reg in every scan (median 8.6 deg vs 10.4; 7.2 before), and the ventricle overlap is kept (Dice 0.80 vs 0.70). MD profiles are unchanged and better than with DTI-Reg. The cost is a higher sensitivity to the ventricle size, about half that of DTI-Reg. `tensorRegAnisotropyWeight: 0` gives the earlier registration. Study write-up: "Thin tracts: the anisotropy magnitude term" in `docs/RegistrationStudy.rst`
 

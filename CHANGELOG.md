@@ -3,6 +3,18 @@
 All notable changes to DTI Playground. The versions are those of `dtiplayground` on PyPI and of the
 `niraluser/dtiplayground` Docker image; `dmriprep`, `dmrifiberprofile` and `dmriplayground` share them.
 
+##### 2026-12-09 (v0.9.19)
+- Web UI (DTIPlaygroundLab, `dmriplayground`):
+  - Batch Dashboard: a Cohort QC tab with a strip plot of each metric of the group QC table. Outliers are marked as in the batch report, and a click opens the dataset
+  - QC Results: a subject's tract profile over the mean +-1/2 SD of its age bin (also from a row of the profile QC), and links to the DWI and tract viewers. QC Results and the Batch Dashboard remember the recently opened folders
+  - Volume Selector: suggests volumes to exclude from the QC of a dmriprep run (framewise displacement, outlier slices, outliers of the NDC and of the DTI fit, exclusions of the modules). The suggestions are reviewed before they are added to `gradientsToExclude`
+  - Run pages link to QC Results and, for fiber profiles, to the tract viewer, and show the log with search, an errors/warnings filter and follow-scrolling
+  - Command Builder: named presets, and the dmriprep batch commands can be filled from an existing `batch.yml`
+  - New page Protocol Compare (`/protocols/compare`): the differences between two protocol files, module by module
+  - The DMRI Viewer loads vtk.js only for the tract view (the page loads much faster), and opens images and fiber folders from links
+  - Fixes: dialogs of the Command Builder and of the fiber profile page failed; settings shared between instances of a component
+  - Updated libraries (Vue 3.5, Quasar 2.36, Vite 8, axios 1.x), which clears their security advisories
+
 ##### 2026-12-09 (v0.9.18)
 - Web UI (DTIPlaygroundLab, `dmriplayground`), new pages:
   - QC Results: the QC of a run, of a batch dataset or of the fiber profiles (eddy motion, image QC, DTI fit, denoising/Gibbs, registration QC, profile QC, logs), with sortable tables, per-volume charts and image galleries. Large tables and logs are read in parts, so profile QC tables of several hundred MB open

@@ -3,6 +3,15 @@
 All notable changes to DTI Playground. The versions are those of `dtiplayground` on PyPI and of the
 `niraluser/dtiplayground` Docker image; `dmriprep`, `dmrifiberprofile` and `dmriplayground` share them.
 
+##### 2026-12-09 (v0.9.20)
+- Web UI (DTIPlaygroundLab, `dmriplayground`):
+  - QC Results: the QC tables ("Show as table") show their values again. In v0.9.19 their rows were empty, a regression of the library update
+  - Volume Selector: the suggestions follow the real dmriprep output formats, checked against a run with eddy. A suggestion from the neighbouring DWI correlation names the neighbouring volume
+  - Atlas Builder: searchable run log and a link to QC Results
+  - Docs page: a link to the README on GitHub when the server has none (installed packages), instead of an error
+  - Other libraries replaced (markdown rendering, code editor, drag and drop), which clears the remaining security advisories
+  - Fixes: tract viewer Color By before a file is loaded; a dead delete icon on the root of the atlas builder tree
+
 ##### 2026-12-09 (v0.9.19)
 - Web UI (DTIPlaygroundLab, `dmriplayground`):
   - Batch Dashboard: a Cohort QC tab with a strip plot of each metric of the group QC table. Outliers are marked as in the batch report, and a click opens the dataset

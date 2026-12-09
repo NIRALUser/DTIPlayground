@@ -3,6 +3,15 @@
 All notable changes to DTI Playground. The versions are those of `dtiplayground` on PyPI and of the
 `niraluser/dtiplayground` Docker image; `dmriprep`, `dmrifiberprofile` and `dmriplayground` share them.
 
+##### 2026-12-09 (v0.9.21)
+- Web UI (DTIPlaygroundLab, `dmriplayground`):
+  - Redesigned server file browser, used by every file and folder picker:
+    - an address bar with breadcrumbs, and a path that can be typed or pasted, with completion
+    - a side panel with places (home, the start folder, lab folders), favorites (★), recent folders and a folder tree
+    - a list with type icons, filter, sort and an option to show only the matching files
+    - multi-select with checkboxes, "Use this folder" in folder mode, and keyboard navigation
+  - Tract viewer: vtk.js 38 (from 25)
+
 ##### 2026-12-09 (v0.9.20)
 - Web UI (DTIPlaygroundLab, `dmriplayground`):
   - QC Results: the QC tables ("Show as table") show their values again. In v0.9.19 their rows were empty, a regression of the library update

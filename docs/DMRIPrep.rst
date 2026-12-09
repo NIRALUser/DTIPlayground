@@ -146,6 +146,61 @@ options can also be given as global variables, by their name or in snake case (`
 'VSA demographics,CandID' age_column 'VSA demographics,Age_at_visit_start'`); a value in the protocol wins, except for
 `ageUnits`.
 
+Building a normative model
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A normative model is built from a reference cohort of typical scans already registered to the atlas, with
+`dmrifiberprofile qc-registration --build-normative`.
+
+1. Register the reference cohort to the atlas DTI alone (no model yet). Keep `registerMetrics` on (the default), so
+   that the FA, MD, AD and RD maps are registered too. For multi-shell data, have the free water fraction maps (the
+   FW-tensor `<prefix>FWf` and/or NODDI `<prefix>NODDI_FWF`) in the folder of the DTI. They are registered with it
+   and give two separate maps of the model: `FWF_mean` from the FW-tensor fraction `FWf`, and `NODDI_FWF_mean` from
+   the NODDI fraction. The free water term of TensorSVF needs them: with `freeWater: auto` it uses `FWf` against
+   `FWF_mean` when the DTI folder has it, else `NODDI_FWF` against `NODDI_FWF_mean`::
+
+    $ dmriprep run -i <subject DTI> -o RegistrationData/sub-<id>/ses-<id> -d DTI_Register \
+        -g reference_dti Atlas/<name>_DTI.nrrd
+
+2. Lay out the data. The outputs `<scan>_DTI_Registered.nrrd` and `<scan>_Registered_<METRIC>.nii.gz` may sit in
+   any folder below the reference folder, as long as the path names the subject and session (`sub-<id>` /
+   `ses-<id>`, or the IBIS `<CandID>/V<visit>` folders). The `sub-*/ses-*/AtlasReg/*_Deformed<METRIC>.nii.gz`
+   layout of earlier pipelines is read too. The atlas folder (`--atlas-dir`, default `<data-dir>/Atlas`) holds
+   `*_DTI.nrrd` and `Atlas_*_<METRIC>.nii.gz`. When a session holds several registrations,
+   `--registration-folder <name or pattern>` chooses one.
+
+3. Build the model::
+
+    $ dmrifiberprofile qc-registration --build-normative \
+        --reference-dir RegistrationData --atlas-dir Atlas \
+        --normative-dir MyNormativeModel \
+        --age-csv ages.csv --bins 0-3,4-9,10-60
+
+   The model is age binned, so sessions without an age are skipped (with a warning). The ages come from
+   `--age-csv` (subject, session and age columns are detected; `--age-column`, `--age-subject-column`,
+   `--age-session-column` and `--age-units` override the detection), else from `--age-regex` on the session name
+   (default ``ses-(\d+)m``), else from `--age-fallback`. `--bins` gives the age bins in months, inclusive, the
+   oldest one open ended; each should hold enough scans. `--min-count` (default 2) is the number of scans a voxel
+   needs for a valid model. `--tensor-flip auto` (the default) corrects the tensor frame of the reference scans
+   (flips, voxel frame).
+
+   The model folder has a `manifest.json` and, for each age bin, a `<bin>/` folder with the log-Euclidean mean
+   tensor `DTI_mean.nrrd` (the registration target, on the atlas grid and in the atlas tensor frame), the
+   `<METRIC>_mean` / `_std` / `_count` maps of every registered metric (including `FWF_mean` from `FWf` and
+   `NODDI_FWF_mean` from `NODDI_FWF`, when the reference scans had them), and the angular model.
+
+4. Use it in DTI_Register (`referenceNormativeModel` in the protocol, or the global variable)::
+
+    $ dmriprep run -i <subject DTI> -o <output dir> -d DTI_Register \
+        -g reference_dti Atlas/<name>_DTI.nrrd reference_normative_model MyNormativeModel age <months>
+
+The reference cohort was registered to the atlas DTI only. It can be registered again to the bin mean tensors of
+the first model, and the model rebuilt from those registrations, to make the model more age appropriate.
+
+The same model serves the registration QC (`dmrifiberprofile qc-registration --data-dir ... --normative-dir
+MyNormativeModel`, see :doc:`DMRIFiberProfile`). A model placed at `<atlas-dir>/normativeModel/` is found by the QC
+without `--normative-dir`.
+
 QC outputs
 ~~~~~~~~~~
 

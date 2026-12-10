@@ -3,6 +3,9 @@
 All notable changes to DTI Playground. The versions are those of `dtiplayground` on PyPI and of the
 `niraluser/dtiplayground` Docker image; `dmriprep`, `dmrifiberprofile` and `dmriplayground` share them.
 
+##### 2026-12-10 (v0.9.23)
+- Web UI (DTIPlaygroundLab, `dmriplayground`): the command schemas regenerated from 0.9.22, so the Command Builder and the command reference offer `qc-registration --reference-batch` and describe `--batch-correct` for `--build-normative`
+
 ##### 2026-12-10 (v0.9.22)
 - `dmrifiberprofile qc-registration --build-normative --batch-correct`: a normative model from a reference cohort of several batches (e.g. two acquisition sequences, also both in one session). The maps of every batch are shifted to those of `--reference-batch` (default: the largest batch) before they are averaged, so that the sequence offset neither biases the mean maps nor inflates the std maps; the mean tensor is scaled by the MD shift. The shifts go to `<normative-dir>/batch_shifts.csv`, the reference batch to `manifest.json`, and the QC logs which batch a model represents
 

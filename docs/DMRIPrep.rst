@@ -184,6 +184,25 @@ A normative model is built from a reference cohort of typical scans already regi
    needs for a valid model. `--tensor-flip auto` (the default) corrects the tensor frame of the reference scans
    (flips, voxel frame).
 
+   A reference cohort acquired in several ways (two sequences, scanners or sites, possibly both sequences in one
+   session) needs a batch correction, or the offset between them biases the mean maps and inflates the std maps.
+   With `--batch-correct` and the batch of each scan (`--batch-column` of `--age-csv` or `--batch-csv`, or
+   `--batch-regex` on the path of the FA map, see :doc:`DMRIFiberProfile`, "Batches"), the maps of every batch are
+   shifted to those of `--reference-batch` (default: the batch with the most scans) before they are averaged::
+
+    $ dmrifiberprofile qc-registration --build-normative \
+        --reference-dir RegistrationData --atlas-dir Atlas --normative-dir MyNormativeModel \
+        --age-csv scans.csv --batch-column sequence --batch-correct --reference-batch dir79
+
+   The shift is a robust median per batch, metric and age bin (additive for FA-like metrics, multiplicative for
+   `--batch-mult-metrics`, default MD, RD and AD). It is estimated against the reference batch in the same age bin,
+   or taken as the median of the batch's other bins when either has fewer than `--batch-min-scans` (5) scans there.
+   The mean tensor `DTI_mean.nrrd` is scaled by the MD shift; an FA offset has no tensor equivalent and stays in it.
+   The shifts are written to `batch_shifts.csv` in the model folder and the reference batch to `manifest.json`: the
+   model is that of the reference batch, so the QC of scans of the other batches needs `--batch-correct` as well.
+   A session holding both sequences has a row for each in the table, told apart by a value in the scan name (such as
+   the `acq`); its two scans both enter the model.
+
    The model folder has a `manifest.json` and, for each age bin, a `<bin>/` folder with the log-Euclidean mean
    tensor `DTI_mean.nrrd` (the registration target, on the atlas grid and in the atlas tensor frame), the
    `<METRIC>_mean` / `_std` / `_count` maps of every registered metric (including `FWF_mean` from `FWf` and

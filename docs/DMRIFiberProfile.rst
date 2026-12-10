@@ -371,6 +371,13 @@ lists the shifts (``batch``, ``bin``, ``metric``, ``kind``, ``shift``, ``n_scans
 with batches, the ``combined_score_batch_centered``. The correction applies to the z-scores, MAE, SSIM, NCC and the CSF
 check; the angular metrics don't depend on such offsets.
 
+The normative model itself can be built from a reference cohort of several batches: ``qc-registration
+--build-normative --batch-correct`` shifts the maps of every batch to those of ``--reference-batch`` (default: the
+largest) before averaging them, with one shift per batch, metric and age bin against the reference batch, and scales
+the mean tensor by the MD shift. The model folder gets the ``batch_shifts.csv`` (with ``n_reference``, the reference
+scans of the bin, and ``source``: ``batch``, or ``other bins`` for a bin where the batch or the reference batch has
+too few scans) and the reference batch in ``manifest.json``; see "Building a normative model" in :doc:`DMRIPrep`.
+
 On 40 sessions of the IBIS reference dataset with the scans of a small site (6 sessions) given a scanner offset (FA
 -0.04, MD/RD/AD x1.15), ``qc-registration`` with FA, MD, RD and AD flagged 4 of the 5 well registered sessions of that
 site without batches, and none with ``--batch-column``; the two misregistered sessions (shifted by 3 mm) were flagged

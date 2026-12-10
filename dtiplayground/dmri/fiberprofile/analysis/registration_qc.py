@@ -50,6 +50,12 @@ its own batch: the batch medians of the combined score and of the Mahalanobis
 features are removed first.  NCC, the angular metrics and the SSIM blobs are
 insensitive to such offsets and are left as they are.
 
+The normative model can be built from a reference cohort of several batches
+(e.g. two acquisition sequences): ``--build-normative --batch-correct`` shifts
+the maps of every batch to those of ``--reference-batch`` (default: the largest)
+before averaging them, per (batch, metric, age bin), and scales the mean tensor
+by the MD shift (``<normative-dir>/batch_shifts.csv``).
+
 Age handling
 ------------
 Subjects are age-diverse but registered into one age-specific atlas, so raw
@@ -693,18 +699,95 @@ def csf_metrics(subj_fa, subj_md, atlas_md, roi):
 # ---------------------------------------------------------------------------
 # Normative model
 # ---------------------------------------------------------------------------
+def normative_mean_metrics(sessions, scalar_metrics):
+    """The metric maps the normative model averages: every map of the reference scans, the QC metrics first."""
+    found = sorted({m for s in sessions for m in s["scalars"]})
+    return [m for m in scalar_metrics if m in found] + [m for m in ALL_SCALARS if m in found and m not in scalar_metrics] \
+        + [m for m in found if m not in scalar_metrics and m not in ALL_SCALARS]
+
+
+def reference_batch_shifts(sessions, atlas_fa, bins, metrics, mult_metrics, mask_thr, reference_batch, min_scans):
+    """Batch shifts of the reference cohort of a normative model: the offset of every batch's scalar maps from those of
+    *reference_batch*, per (batch, metric, age bin), so that the maps of all batches can be averaged in the frame of
+    the reference batch.
+
+    Every scan's offset is the median over its brain mask of ``value - anchor`` (additive) or ``value / anchor``
+    (multiplicative, *mult_metrics*), the anchor being the mean map of all scans of the age bin; the shift of a batch
+    is the median of its scans' offsets over (or divided by) that of the reference batch, so the anchor cancels and
+    one badly registered scan cannot move it. A batch (or the reference batch) with fewer than *min_scans* scans in an
+    age bin gets the median of its shifts in the other bins ("other bins"), or none (not corrected).
+
+    Returns ``{(batch, metric, bin): (kind, value, n_scans, n_reference, source)}``, source "batch" or "other bins";
+    the reference batch has no entry (its maps are left as they are), nor have the scans without a batch.
+    """
+    from collections import defaultdict
+    shape = atlas_fa.shape
+    per = defaultdict(list)  # (batch, metric, bin) -> offsets
+    for lo, hi, label in bins:
+        subs = [s for s in sessions if in_age_bin(s["age"], lo, hi) and "FA" in s["scalars"]]
+        if not subs:
+            continue
+        acc = {m: [np.zeros(shape, np.float64), np.zeros(shape, np.float64)] for m in metrics}
+        for s in subs:
+            mask = brain_mask(load_scalar(s["scalars"]["FA"])[0], atlas_fa, mask_thr)
+            for m in metrics:
+                if m in s["scalars"]:
+                    v = load_scalar(s["scalars"][m])[0]
+                    ok = mask & np.isfinite(v)
+                    acc[m][0][ok] += v[ok]
+                    acc[m][1][ok] += 1.0
+        anchors = {m: np.where(c > 0, t / np.maximum(c, 1), np.nan) for m, (t, c) in acc.items()}
+        for s in subs:
+            mask = brain_mask(load_scalar(s["scalars"]["FA"])[0], atlas_fa, mask_thr)
+            for m in metrics:
+                if m not in s["scalars"]:
+                    continue
+                v, ref = load_scalar(s["scalars"][m])[0], anchors[m]
+                valid = mask & np.isfinite(ref) & np.isfinite(v)
+                if m in mult_metrics:
+                    valid &= (ref > 0) & (v > 0)
+                    offset = np.median(v[valid] / ref[valid]) if valid.any() else np.nan
+                else:
+                    offset = np.median(v[valid] - ref[valid]) if valid.any() else np.nan
+                if np.isfinite(offset):
+                    per[(s.get("batch", ""), m, label)].append(float(offset))
+
+    shifts, by_batch = {}, defaultdict(list)
+    batches = sorted({b for b, _, _ in per if b not in ("", reference_batch)})
+    for batch in batches:
+        for m in metrics:
+            kind = "mul" if m in mult_metrics else "add"
+            for _, _, label in bins:
+                own, ref = per.get((batch, m, label), []), per.get((reference_batch, m, label), [])
+                if len(own) >= min_scans and len(ref) >= min_scans:
+                    a, b = float(np.median(own)), float(np.median(ref))
+                    val = a / b if kind == "mul" else a - b
+                    shifts[(batch, m, label)] = (kind, val, len(own), len(ref), "batch")
+                    by_batch[(batch, m)].append(val)
+            for _, _, label in bins:
+                own = per.get((batch, m, label), [])
+                if own and (batch, m, label) not in shifts and by_batch[(batch, m)]:
+                    shifts[(batch, m, label)] = (kind, float(np.median(by_batch[(batch, m)])), len(own),
+                                                 len(per.get((reference_batch, m, label), [])), "other bins")
+    return shifts
+
+
 def build_normative(sessions, atlas_scalars, atlas_fa, bins, scalar_metrics, do_angular,
-                    mask_thr, angular_fa_min, min_count, normative_dir, flip_name="none", atlas_pd=None):
-    """Compute and save the age-conditional normative model, per bin."""
+                    mask_thr, angular_fa_min, min_count, normative_dir, flip_name="none", atlas_pd=None,
+                    batch_correction=None):
+    """Compute and save the age-conditional normative model, per bin.
+
+    *batch_correction* (optional): ``{"reference_batch", "shifts", "mult_metrics", "batches"}`` with the shifts of
+    reference_batch_shifts; the maps of the other batches are then averaged with their shift removed (the mean tensor
+    scaled by the MD shift), so that the model is that of the reference batch."""
     os.makedirs(normative_dir, exist_ok=True)
     ref_affine = nib.load(atlas_scalars["FA"]).affine
     shape = atlas_fa.shape
     atlas_wm = atlas_fa > angular_fa_min
 
     # mean images of every metric map of the reference scans (QC metrics first), not only the QC metrics
-    found = sorted({m for s in sessions for m in s["scalars"]})
-    mean_metrics = [m for m in scalar_metrics if m in found] + [m for m in ALL_SCALARS if m in found and m not in scalar_metrics] \
-        + [m for m in found if m not in scalar_metrics and m not in ALL_SCALARS]
+    mean_metrics = normative_mean_metrics(sessions, scalar_metrics)
+    shifts = (batch_correction or {}).get("shifts") or {}
     do_tensor = any(s["tensor"] for s in sessions)
     tensor_header = nrrd.read_header(next(s["tensor"] for s in sessions if s["tensor"])) if do_tensor else None
     log.info("normative mean images: %s%s", ", ".join(mean_metrics), ", DTI (log-Euclidean)" if do_tensor else "")
@@ -742,6 +825,7 @@ def build_normative(sessions, atlas_scalars, atlas_fa, bins, scalar_metrics, do_
                 if m not in s["scalars"]:
                     continue
                 v, _ = load_scalar(s["scalars"][m])
+                v = apply_scalar_shift(v, m, s, label, shifts)
                 acc[m]["sum"][mask] += v[mask]
                 acc[m]["sqsum"][mask] += v[mask].astype(np.float64) ** 2
                 acc[m]["cnt"][mask] += 1.0
@@ -767,6 +851,9 @@ def build_normative(sessions, atlas_scalars, atlas_fa, bins, scalar_metrics, do_
                 Tcnt[ii] += 1.0
             if do_tensor and s["tensor"]:
                 logs, valid = log_tensors(s["tensor"], mask, flip_name, tensor_header)
+                md_shift = shifts.get((s.get("batch", ""), "MD", label))
+                if md_shift is not None and md_shift[0] == "mul" and md_shift[1] > 0:
+                    logs[[0, 3, 5]] -= np.log(md_shift[1])  # D / k: log D - log(k) I (xx, yy, zz of xx,xy,xz,yy,yz,zz)
                 ii = np.where(valid)
                 L[:, ii[0], ii[1], ii[2]] += logs
                 Lcnt[ii] += 1.0
@@ -817,6 +904,23 @@ def build_normative(sessions, atlas_scalars, atlas_fa, bins, scalar_metrics, do_
             nrrd.write(os.path.join(bin_dir, "DTI_mean.nrrd"), mean_tensor, header)
             nib.save(nib.Nifti1Image(Lcnt.astype(np.float32), ref_affine), os.path.join(bin_dir, "DTI_count.nii.gz"))
 
+    stale = os.path.join(normative_dir, "batch_shifts.csv")
+    if not batch_correction and os.path.exists(stale):
+        os.remove(stale)  # of an earlier build of this folder
+    if batch_correction:
+        manifest["batch_correction"] = {
+            "reference_batch": batch_correction["reference_batch"],
+            "batches": batch_correction.get("batches", {}),
+            "mult_metrics": sorted(batch_correction.get("mult_metrics", [])),
+            "tensor": "scaled by the MD shift" if any(k[1] == "MD" and v[0] == "mul" for k, v in shifts.items())
+            else "not corrected",
+            "shifts": "batch_shifts.csv"}
+        import pandas as pd
+        pd.DataFrame([{"batch": b, "bin": label, "metric": m, "kind": v[0], "shift": v[1], "n_scans": v[2],
+                       "n_reference": v[3], "source": v[4]}
+                      for (b, m, label), v in sorted(shifts.items())],
+                     columns=["batch", "bin", "metric", "kind", "shift", "n_scans", "n_reference", "source"]).to_csv(
+            os.path.join(normative_dir, "batch_shifts.csv"), index=False)
     with open(os.path.join(normative_dir, "manifest.json"), "w") as fh:
         json.dump(manifest, fh, indent=2)
     log.info("Wrote normative model to %s/", normative_dir)
@@ -1421,7 +1525,13 @@ def configure_parser(p):
                         "atlas without one) before they are compared: a robust median shift per (batch, metric, age "
                         "bin), additive for FA-like metrics and multiplicative for diffusivities, written to "
                         "batch_shifts.csv. Without --batch-column/--batch-regex the cohort is one batch. The angular "
-                        "metrics are not affected")
+                        "metrics are not affected. With --build-normative: the reference cohort holds several batches "
+                        "(e.g. two acquisition sequences), and the maps of each are shifted to those of "
+                        "--reference-batch before they are averaged, the mean tensor scaled by the MD shift; the "
+                        "shifts are written to <normative-dir>/batch_shifts.csv")
+    p.add_argument("--reference-batch", default=None, metavar="NAME",
+                   help="With --build-normative --batch-correct: the batch the normative model represents, the maps "
+                        "of the other batches shifted to its own (default: the batch with the most scans)")
     p.add_argument("--batch-mult-metrics", default="MD,RD,AD",
                    help="Metrics corrected multiplicatively (others additively) under --batch-correct "
                         "(default: MD,RD,AD)")
@@ -1437,6 +1547,48 @@ def main(argv=None) -> int:
     configure_parser(p)
     args = p.parse_args(argv)
     return run_args(args, p)
+
+
+def normative_batch_correction(sessions, args, p, batches_active, atlas_fa, bins, scalar_metrics):
+    """The batch_correction of build_normative for --build-normative --batch-correct (the batches of *sessions*
+    assigned), its shifts logged; None (an error logged) when there is nothing to correct to."""
+    from collections import Counter
+    counts = Counter(s["batch"] for s in sessions)
+    named = {b: n for b, n in counts.items() if b}
+    if not batches_active or not named:
+        p.error("--build-normative --batch-correct needs the batches of the reference scans: --batch-column "
+                "(of --batch-csv or --age-csv) or --batch-regex")
+    if args.reference_batch is None:
+        reference = max(sorted(named), key=lambda b: named[b])
+    elif args.reference_batch in named:
+        reference = args.reference_batch
+    else:
+        p.error("--reference-batch {!r} is not a batch of the reference scans ({})".format(
+            args.reference_batch, ", ".join(sorted(named))))
+    if counts.get("", 0):
+        log.warning("%d reference scan(s) have no batch: they are averaged without correction", counts[""])
+    if len(named) == 1:
+        log.warning("the reference scans are all of batch %s: nothing to correct", reference)
+    mult_metrics = {m.strip().upper() for m in args.batch_mult_metrics.split(",") if m.strip()}
+    metrics = normative_mean_metrics(sessions, scalar_metrics)
+    log.info("Batch correction of the reference cohort to batch %s (%d scans; %s), robust median shift per "
+             "(batch, metric, bin):", reference, named[reference],
+             ", ".join(f"{b}: {n}" for b, n in sorted(named.items()) if b != reference) or "no other batch")
+    shifts = reference_batch_shifts(sessions, atlas_fa, bins, metrics, mult_metrics, args.mask_threshold,
+                                    reference, args.batch_min_scans)
+    for (batch, m, label), (kind, val, n, n_ref, source) in sorted(shifts.items()):
+        log.info("  %-10s %-6s [%s]: %s (n=%d, reference n=%d%s)", batch, m, label,
+                 f"{val:+.4g}" if kind == "add" else f"x{val:.4g}", n, n_ref,
+                 "" if source == "batch" else ", too few: the median of its other bins")
+    missing = sorted({(s["batch"], label) for s in sessions if s["batch"] not in ("", reference)
+                      for label in [bin_label_for_age(s["age"], bins)]
+                      if label is not None and not any(k[0] == s["batch"] and k[2] == label for k in shifts)})
+    for batch, label in missing:
+        log.warning("  batch %s, bin %s: no shift (fewer than --batch-min-scans %d scans of it or of batch %s in "
+                    "this or any bin): its maps are averaged without correction", batch, label, args.batch_min_scans,
+                    reference)
+    return {"reference_batch": reference, "shifts": shifts, "mult_metrics": mult_metrics,
+            "batches": {b: n for b, n in sorted(named.items())}}
 
 
 def run_args(args, p) -> int:
@@ -1512,11 +1664,30 @@ def run_args(args, p) -> int:
             return 1
         sessions = dated
         log.info("Building normative from %d reference sessions in %s", len(sessions), ref_dir)
+        batch_correction = None
+        for s in sessions:
+            fa = s["scalars"].get("FA", s["id"])
+            s["batch"] = assign_batch(s["subject"], s["session"], fa, name=os.path.basename(str(fa)))
+        if assign_batch.active:
+            assign_batch.report()
+            log_batches([s["batch"] for s in sessions], "reference scan")
+        if args.batch_correct:
+            batch_correction = normative_batch_correction(sessions, args, p, assign_batch.active, atlas_fa, bins,
+                                                          scalar_metrics)
+            if batch_correction is None:
+                return 1
+        elif args.reference_batch:
+            p.error("--reference-batch needs --batch-correct")
+        elif assign_batch.active and len({s["batch"] for s in sessions} - {""}) > 1:
+            log.warning("the reference cohort holds several batches, averaged without correction: add "
+                        "--batch-correct to shift them to one (--reference-batch)")
         flip_name = resolve_flip(sessions)
         build_normative(sessions, atlas_scalar_paths, atlas_fa, bins, scalar_metrics, do_angular,
                         args.mask_threshold, args.angular_fa_min, args.min_count, args.normative_dir,
-                        flip_name, atlas_pd)
+                        flip_name, atlas_pd, batch_correction)
         return 0
+    if args.reference_batch:
+        p.error("--reference-batch only applies to --build-normative")
 
     # --- QC mode ---
     os.makedirs(args.out_dir, exist_ok=True)
@@ -1567,6 +1738,15 @@ def run_args(args, p) -> int:
             if not args.ignore_threshold_mismatch:
                 return 1
             log.warning("--ignore-threshold-mismatch given: continuing with mismatched thresholds")
+
+    model_batch = None
+    if normative_dir:
+        with open(os.path.join(normative_dir, "manifest.json")) as fh:
+            model_batch = (json.load(fh).get("batch_correction") or {}).get("reference_batch")
+        if model_batch is not None:
+            log.info("the normative model is that of batch %s (its reference cohort batch corrected to it)%s",
+                     model_batch, "" if args.batch_correct else
+                     "; scans of other batches differ from it by their offset: consider --batch-correct")
 
     sessions = find_sessions(args.data_dir, age_table, age_re, age_fallback, args.registration_folder)
     if not sessions:

@@ -824,11 +824,12 @@ def get_args():
 
     ## datasheet detected from a folder
     parser_make_datasheet=subparsers.add_parser('make-datasheet',help='Datasheet of EXTRACT_Profile detected from a folder',formatter_class=RawTextHelpFormatter,
-        description="Finds the files of the scans below a folder, grouped by case id (the part of the file names before '_dwi'),\n"
-                    "for the properties of the protocol: native space (useDisplacementField: true) the tensor (_dwi[_QCed]_tensor.nrrd,\n"
-                    "_dwi[_QCed]_DTI.nrrd), the displacement field (_GlobalDisplacementField.nrrd, _DTI_DisplacementField.nrrd), the\n"
-                    "free-water tensor (_FWtensor.nrrd, _FWDTI.nrrd) and scalar maps (_<P>, _DTI_<P>, _NODDI_<P> .nii[.gz]); atlas\n"
-                    "space (false) the tensor (_DeformedDTI.nrrd, _DTI_Registered.nrrd) and maps (_Deformed<P>, _Registered_<P>).\n"
+        description="Finds the files of the scans below a folder, grouped by case id (the part of the file names before '_dwi',\n"
+                    "else the name without its suffix such as _QCed_tensor or _FA), for the properties of the protocol: native space\n"
+                    "(useDisplacementField: true) the tensor ([_dwi][_QCed]_tensor.nrrd, [_dwi][_QCed]_DTI.nrrd), the displacement\n"
+                    "field (_GlobalDisplacementField.nrrd, _DTI_DisplacementField.nrrd), the free-water tensor (_FWtensor.nrrd,\n"
+                    "_FWDTI.nrrd) and scalar maps (_<P>, _DTI_<P>, _NODDI_<P> .nii[.gz]); atlas space (false) the tensor\n"
+                    "(_DeformedDTI.nrrd, _DTI_Registered.nrrd) and maps (_Deformed<P>, _Registered_<P>).\n"
                     "Error if no scan has the needed files. With -p, also writes <output>_protocol.yml with the matching columns.")
     parser_make_datasheet.add_argument('base_dir',help="Folder with the scans (any layout below it)")
     parser_make_datasheet.add_argument('-o','--output',help="Output datasheet (CSV)",required=True)

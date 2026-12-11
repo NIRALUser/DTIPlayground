@@ -350,16 +350,18 @@ $ dmrifiberprofile qc-profiles --profiles-dir normProfiles --plots-dir normProfi
 ### Datasheet from a folder
 
 Instead of a datasheet, `dmrifiberprofile run -i <folder> -p protocol.yml -o <output>` takes a
-folder: the files of every scan below it are detected, grouped by case id (the part of the file names before `_dwi`),
-written to `<output>/datasheet_detected.csv`, and the `parameterToColumnHeaderMap` of the protocol is set to its
+folder: the files of every scan below it are detected, grouped by case id (the part of the file names before `_dwi`;
+for names without `_dwi`, the name without its suffix such as `_QCed_tensor`, `_DTI_Registered` or `_FA`, the shortest
+one the other names of the scan begin with: `sub-01_ses-1` for `sub-01_ses-1_QCed_tensor.nrrd` and
+`sub-01_ses-1_FA.nii.gz`, while `sub-01_ses-1_run-2_...`, starting with a BIDS entity, is a scan of its own), written to `<output>/datasheet_detected.csv`, and the `parameterToColumnHeaderMap` of the protocol is set to its
 columns. The files needed follow from the protocol (`propertiesToProfile`, `inputIsDTI`, `useDisplacementField`):
 
 | | native space (`useDisplacementField: true`) | atlas space (`false`) |
 |---|---|---|
-| tensor (FA, MD, AD, RD) | `<id>_dwi[_QCed]_tensor.nrrd`, `<id>_dwi[_QCed]_DTI.nrrd` | `<id>_dwi*_DeformedDTI.nrrd`, `<id>_dwi*_DTI_Registered.nrrd` |
-| displacement field | `<id>_dwi*_GlobalDisplacementField.nrrd`, `<id>_dwi*_DTI_DisplacementField.nrrd` (not the inverse) | - |
-| free-water tensor (FWFA, ...) | `<id>_dwi*_FWtensor.nrrd`, `<id>_dwi*_FWDTI.nrrd`; without, the maps below | - (maps) |
-| map of property P | `<id>_dwi*_P`, `<id>_dwi*_DTI_P`, `<id>_dwi*_NODDI_P` `.nii[.gz]` | `<id>_dwi*_DeformedP`, `<id>_dwi*_Registered_[DTI_\|NODDI_]P` `.nii[.gz]` |
+| tensor (FA, MD, AD, RD) | `<id>[_dwi][_QCed]_tensor.nrrd`, `<id>[_dwi][_QCed]_DTI.nrrd` | `<id>*_DeformedDTI.nrrd`, `<id>*_DTI_Registered.nrrd` |
+| displacement field | `<id>*_GlobalDisplacementField.nrrd`, `<id>*_DTI_DisplacementField.nrrd` (not the inverse) | - |
+| free-water tensor (FWFA, ...) | `<id>*_FWtensor.nrrd`, `<id>*_FWDTI.nrrd`; without, the maps below | - (maps) |
+| map of property P | `<id>*_P`, `<id>*_DTI_P`, `<id>*_NODDI_P` `.nii[.gz]` | `<id>*_DeformedP`, `<id>*_Registered_[DTI_\|NODDI_]P` `.nii[.gz]` |
 
 The tensor and the displacement field are required; a scan without them, or with several files for one column (e.g.
 copies of a scan in the folder), is left out and reported, and the run stops with an error listing the known file names

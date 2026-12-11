@@ -139,6 +139,72 @@ class TestDetection(unittest.TestCase):
 
 
 
+class TestNamesWithoutDwi(unittest.TestCase):
+    """File names without '_dwi': the case id is the name without its suffix that the other names of the scan begin
+    with; a part starting with a BIDS entity (run-2) is another scan."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        for scan in ('sub-1_ses-012m', 'sub-1_ses-012m_run-2'):
+            touch(self.root, f'{scan}/mask/{scan}_QCed_tensor.nrrd',
+                  f'{scan}/mask/{scan}_QCed_FWFA.nii.gz',
+                  f'{scan}/mask/{scan}_NODDI_NDI.nii.gz',
+                  f'{scan}/mask/{scan}_NODDI_FWF.nii.gz',
+                  f'{scan}/AtlasReg/{scan}_QCed_tensor_DTI_DisplacementField.nrrd',
+                  f'{scan}/AtlasReg/{scan}_QCed_tensor_DTI_Inverse_DisplacementField.nrrd',
+                  f'{scan}/AtlasReg/{scan}_QCed_tensor_DTI_Registered.nrrd',
+                  f'{scan}/AtlasReg/{scan}_QCed_tensor_Registered_NODDI_NDI.nii.gz')
+        touch(self.root, 'vsa/999434_VSA-CVD_APPA_topupEddy_corr_noNeg_tensor.nrrd',   # IBIS VSA, no _dwi
+              'vsa/999434_VSA-CVD_APPA_topupEddy_corr_noNeg_tensor_GlobalDisplacementField.nrrd',
+              'vsa/999434_VSA-CVD_APPA_topupEddy_corr_noNeg_tensor_InverseGlobalDisplacementField.nrrd',
+              'Atlas/brain_mask.nii.gz', 'Atlas/Atlas_DTI_template.nrrd')  # not of a scan: ignored
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_native_space(self):
+        _, rows, _, skipped, _ = ds.detect(self.root, PROTOCOL)
+        self.assertEqual(skipped, [])
+        row = {r['id']: {k: Path(v).name if v else '' for k, v in r.items()} for r in rows}
+        self.assertEqual(sorted(row), ['999434_VSA-CVD_APPA_topupEddy_corr_noNeg', 'sub-1_ses-012m', 'sub-1_ses-012m_run-2'])
+        for scan in ('sub-1_ses-012m', 'sub-1_ses-012m_run-2'):
+            self.assertEqual(row[scan]['DTI'], f'{scan}_QCed_tensor.nrrd')
+            self.assertEqual(row[scan]['Deformation field'], f'{scan}_QCed_tensor_DTI_DisplacementField.nrrd')
+            self.assertEqual(row[scan]['FWFA'], f'{scan}_QCed_FWFA.nii.gz')
+            self.assertEqual(row[scan]['NDI'], f'{scan}_NODDI_NDI.nii.gz')
+            self.assertEqual(row[scan]['FWF'], f'{scan}_NODDI_FWF.nii.gz')
+        vsa = row['999434_VSA-CVD_APPA_topupEddy_corr_noNeg']
+        self.assertEqual(vsa['Deformation field'], '999434_VSA-CVD_APPA_topupEddy_corr_noNeg_tensor_GlobalDisplacementField.nrrd')
+
+    def test_atlas_space(self):
+        _, rows, _, skipped, _ = ds.detect(self.root / 'sub-1_ses-012m', dict(PROTOCOL, useDisplacementField=False))
+        self.assertEqual(skipped, [])
+        self.assertEqual([(r['id'], Path(r['DTI']).name, Path(r['NDI']).name) for r in rows],
+                         [('sub-1_ses-012m', 'sub-1_ses-012m_QCed_tensor_DTI_Registered.nrrd',
+                           'sub-1_ses-012m_QCed_tensor_Registered_NODDI_NDI.nii.gz')])
+
+    def test_registration_outputs_only(self):
+        """A folder with only the registration outputs: the case id is the name of the registered tensor."""
+        _, rows, _, _, _ = ds.detect(self.root / 'sub-1_ses-012m' / 'AtlasReg', dict(PROTOCOL, useDisplacementField=False))
+        self.assertEqual([r['id'] for r in rows], ['sub-1_ses-012m_QCed_tensor'])
+
+    def test_with_dwi_names_alongside(self):
+        touch(self.root, f'other/{SCAN}_dwi_QCed_tensor.nrrd', f'other/{SCAN}_dwi_QCed_tensor_DTI_DisplacementField.nrrd')
+        _, rows, _, skipped, _ = ds.detect(self.root, PROTOCOL)
+        self.assertEqual(skipped, [])
+        self.assertIn(SCAN, [r['id'] for r in rows])
+        self.assertEqual(len(rows), 4)
+
+    def test_grouping(self):
+        case = ds.group_without_id(['a_b', 'a_b_QCed', 'a_b_QCed_tensor', 'a_b_run-2', 'a_b_run-2_QCed', 'a_bc'])
+        self.assertEqual(case, {'a_b': 'a_b', 'a_b_QCed': 'a_b', 'a_b_QCed_tensor': 'a_b', 'a_b_run-2': 'a_b_run-2',
+                                'a_b_run-2_QCed': 'a_b_run-2', 'a_bc': 'a_bc'})
+        for name, stem in (('x_QCed_tensor', 'x_QCed'), ('x_DTI_Registered', 'x'), ('x_Registered_NODDI_NDI', 'x'),
+                           ('x_tensor_DTI_Inverse_DisplacementField', 'x_tensor'), ('x_InverseGlobalDisplacementField', 'x'),
+                           ('x_DTI_FA', 'x'), ('x_DeformedFA', 'x'), ('sub-1_ses-1_FA', 'sub-1_ses-1')):
+            self.assertEqual(name[:ds.SUFFIX_RE.search(name).start()], stem, name)
+
+
 class TestRegistrationFolder(unittest.TestCase):
     """Two runs of DTI_Register in one session: --registration-folder chooses one."""
     def setUp(self):

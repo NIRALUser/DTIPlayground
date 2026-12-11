@@ -1,7 +1,10 @@
 #   Datasheet of EXTRACT_Profile detected from a folder (dmrifiberprofile run -i <folder>, make-datasheet)
 #
 #   The files are found anywhere below the folder and grouped by case id, the part of the file name before '_dwi'
-#   (e.g. sub-000104_ses-017m_acq-dir79select_dir_run-004). Known names, after <id>_dwi[...]:
+#   (e.g. sub-000104_ses-017m_acq-dir79select_dir_run-004). A file name without '_dwi' is grouped by the name without
+#   its suffix (_tensor, _DTI_Registered, _FA, ...): the case id is the shortest of these names that the others of the
+#   scan begin with, followed by '_' (sub-01_ses-1 for sub-01_ses-1_QCed_tensor.nrrd and sub-01_ses-1_FA.nii.gz), except
+#   for a part that starts with a BIDS entity (sub-01_ses-1_run-2 is a scan of its own). Known names, after <id>[_dwi][...]:
 #
 #     native space (useDisplacementField: true; the atlas fibers are mapped to the scan with the displacement field)
 #       tensor              ..._tensor.nrrd, ..._DTI.nrrd (not registered, deformed or      (IBIS mask/, dmriprep)
@@ -34,6 +37,12 @@ from dtiplayground.dmri.common.registration_output import in_registration_folder
 TENSOR_PROPERTIES = ['FA', 'MD', 'AD', 'RD']
 IMAGE_SUFFIXES = ('.nrrd', '.nhdr', '.nii.gz', '.nii')
 DEFAULT_ID_REGEX = r'^(.+?)_dwi(?=[_.])'
+## the suffix of a known file name without '_dwi', removed for its case id: a registration output, a displacement field,
+## a tensor, or the map of a property ('_FA', '_DTI_FA', '_NODDI_NDI')
+SUFFIX_RE = re.compile(r'_(?:(?:DTI_)?Registered(?:_(?:DTI_|NODDI_)?[A-Za-z0-9]+)?|Deformed[A-Za-z0-9]+'
+                       r'|(?:DTI_)?(?:Inverse_?)?(?:Global|DTI_)?DisplacementField|FWtensor|FWDTI|tensor'
+                       r'|(?:DTI_|NODDI_)?[A-Za-z0-9]+)$')
+ENTITY_RE = re.compile(r'^[A-Za-z]+-')  # a BIDS entity (run-2, acq-b1000): the start of another scan's name
 TENSOR_PREFIXES = {'FW': r'_(?:FWtensor|FWDTI)'}  # tensors of the prefixed properties (native space)
 # column names of the generated datasheet (examples/normative_profiles)
 ID_COLUMN, DTI_COLUMN, FIELD_COLUMN = 'id', 'DTI', 'Deformation field'
@@ -51,42 +60,56 @@ def _stem(name):
 
 
 def role_pattern(role, space):
-    """Regex on the rest of a file name after the case id (e.g. '_dwi_QCed_tensor.nrrd') for a role: 'dti', 'field',
+    """Regex on the rest of a file name after the case id (e.g. '_dwi_QCed_tensor.nrrd', '_QCed_tensor.nrrd') for a role: 'dti', 'field',
     'tensor:<prefix>' or 'scalar:<property>'."""
     if role == 'dti':
-        return r'^_dwi(?!.*(?:Registered|Deformed|LinearTrans|Warped))(?:_[^.]*)?_(?:tensor|DTI)\.nrrd$' if space == 'native' else r'^_dwi.*_(?:DeformedDTI|DTI_Registered)\.nrrd$'
+        return r'^(?!.*(?:Registered|Deformed|LinearTrans|Warped))(?:_[^.]*)?_(?:tensor|DTI)\.nrrd$' if space == 'native' else r'^.*_(?:DeformedDTI|DTI_Registered)\.nrrd$'
     if role == 'field':
-        return r'^_dwi(?!.*Inverse).*_(?:GlobalDisplacementField|DTI_DisplacementField)\.nrrd$'
+        return r'^(?!.*Inverse).*_(?:GlobalDisplacementField|DTI_DisplacementField)\.nrrd$'
     kind, _, name = role.partition(':')
     if kind == 'tensor':
-        return r'^_dwi(?!.*(?:Registered|Deformed)).*{}\.nrrd$'.format(TENSOR_PREFIXES[name]) if space == 'native' else None
+        return r'^(?!.*(?:Registered|Deformed)).*{}\.nrrd$'.format(TENSOR_PREFIXES[name]) if space == 'native' else None
     prop = re.escape(name)
     if space == 'native':
-        return r'^_dwi(?!.*(?:_Registered_|_Deformed))(?:_[^.]*)?_(?:DTI_|NODDI_)?{}\.nii(?:\.gz)?$'.format(prop)
-    return r'^_dwi.*_(?:Deformed|Registered_(?:DTI_|NODDI_)?){}\.nii(?:\.gz)?$'.format(prop)
+        return r'^(?!.*(?:_Registered_|_Deformed))(?:_[^.]*)?_(?:DTI_|NODDI_)?{}\.nii(?:\.gz)?$'.format(prop)
+    return r'^.*_(?:Deformed|Registered_(?:DTI_|NODDI_)?){}\.nii(?:\.gz)?$'.format(prop)
 
 
 def role_description(role, space):
     """Readable file names of a role, as in the error messages."""
     if role == 'dti':
-        return '<id>_dwi*_tensor.nrrd, <id>_dwi*_DTI.nrrd (not Registered/Deformed/LinearTrans)' if space == 'native' else \
-               '<id>_dwi*_DeformedDTI.nrrd, <id>_dwi*_DTI_Registered.nrrd'
+        return '<id>*_tensor.nrrd, <id>*_DTI.nrrd (not Registered/Deformed/LinearTrans)' if space == 'native' else \
+               '<id>*_DeformedDTI.nrrd, <id>*_DTI_Registered.nrrd'
     if role == 'field':
-        return '<id>_dwi*_GlobalDisplacementField.nrrd, <id>_dwi*_DTI_DisplacementField.nrrd (not inverse)'
+        return '<id>*_GlobalDisplacementField.nrrd, <id>*_DTI_DisplacementField.nrrd (not inverse)'
     kind, _, name = role.partition(':')
     if kind == 'tensor':
-        return '<id>_dwi*_FWtensor.nrrd, <id>_dwi*_FWDTI.nrrd' if space == 'native' else 'none (atlas space)'
+        return '<id>*_FWtensor.nrrd, <id>*_FWDTI.nrrd' if space == 'native' else 'none (atlas space)'
     if space == 'native':
-        return '<id>_dwi*_{0}.nii[.gz], <id>_dwi*_DTI_{0}.nii[.gz], <id>_dwi*_NODDI_{0}.nii[.gz]'.format(name)
-    return '<id>_dwi*_Deformed{0}.nii[.gz], <id>_dwi*_Registered_[DTI_|NODDI_]{0}.nii[.gz]'.format(name)
+        return '<id>*_{0}.nii[.gz], <id>*_DTI_{0}.nii[.gz], <id>*_NODDI_{0}.nii[.gz]'.format(name)
+    return '<id>*_Deformed{0}.nii[.gz], <id>*_Registered_[DTI_|NODDI_]{0}.nii[.gz]'.format(name)
 
 
-def find_images(base_dir, id_regex=DEFAULT_ID_REGEX):
+def group_without_id(stems):
+    """{name without suffix: case id} of the file names without '_dwi' (SUFFIX_RE removed): the case id of a name is
+    the shortest of the names that it begins with followed by '_', unless the rest starts with a BIDS entity."""
+    roots, case = [], {}
+    for stem in sorted(set(stems), key=lambda x: (len(x), x)):
+        parent = next((r for r in roots if stem.startswith(r + '_') and not ENTITY_RE.match(stem[len(r) + 1:])), None)
+        if parent is None:
+            roots.append(stem)
+        case[stem] = parent or stem
+    return case
+
+
+def find_images(base_dir, id_regex=DEFAULT_ID_REGEX, without_id=None):
     """{case id: [(file name rest after the id, path)]} of the images below *base_dir* (hidden folders skipped;
-    symbolically linked folders followed, each real folder once)."""
+    symbolically linked folders followed, each real folder once). With the default *id_regex*, the file names without
+    '_dwi' are grouped by group_without_id; their case ids are added to the set *without_id*, if given."""
     id_re = re.compile(id_regex)
     found = defaultdict(list)
     visited = set()
+    pending = []  # (name without suffix, file name, path) of the names without the case id pattern
     for folder, dirs, files in os.walk(base_dir, followlinks=True):
         real = os.path.realpath(folder)
         if real in visited:  # a link loop, or a folder linked twice
@@ -100,6 +123,15 @@ def find_images(base_dir, id_regex=DEFAULT_ID_REGEX):
             m = id_re.search(name)
             if m:
                 found[m.group(1)].append((name[m.end(1):], os.path.join(folder, name)))
+            elif id_regex == DEFAULT_ID_REGEX:
+                suffix = SUFFIX_RE.search(_stem(name)[0])
+                if suffix and suffix.start() > 0:
+                    pending.append((_stem(name)[0][:suffix.start()], name, os.path.join(folder, name)))
+    case = group_without_id(stem for stem, _, _ in pending)
+    for stem, name, path in pending:
+        found[case[stem]].append((name[len(case[stem]):], path))
+        if without_id is not None:
+            without_id.add(case[stem])
     return found
 
 
@@ -134,7 +166,8 @@ def detect(base_dir, protocol, id_regex=DEFAULT_ID_REGEX, registration_folder=No
     use_field = bool(protocol.get('useDisplacementField', True))
     input_is_dti = bool(protocol.get('inputIsDTI', True))
     space = 'native' if use_field else 'atlas'
-    images = find_images(base_dir, id_regex)
+    without_id = set()
+    images = find_images(base_dir, id_regex, without_id)
 
     def matches(role, files):
         pattern = role_pattern(role, space)
@@ -163,6 +196,8 @@ def detect(base_dir, protocol, id_regex=DEFAULT_ID_REGEX, registration_folder=No
         files = images[case_id]
         row, problem = {ID_COLUMN: case_id}, None
         hits_of = {column: matches(role, files) for column, role, _ in roles}
+        if case_id in without_id and not any(hits_of.values()):
+            continue  # images of no scan (a name without '_dwi' and none of the known names)
         for column in hits_of:
             counts[column] += bool(hits_of[column])
         for column, role, required in roles:
@@ -185,7 +220,8 @@ def detect(base_dir, protocol, id_regex=DEFAULT_ID_REGEX, registration_folder=No
         lines = ['No scan below {} has the files needed by the protocol ({} space, useDisplacementField: {}{}).'.format(
                  base_dir, space, str(use_field).lower(),
                  ', registration outputs below the folders named {}'.format(registration_folder) if registration_folder else ''),
-                 'Known file names (<id>: case id, the part of the file name before _dwi; *: any text):']
+                 'Known file names (<id>: case id, the part of the file name before _dwi, else the name without its '
+                 'suffix; *: any text):']
         for column, role, required in roles:
             lines.append('  {:<18} {} ({} of {} case id(s) with a match): {}'.format(
                 column, 'required' if required else 'optional', counts[column], len(images), role_description(role, space)))

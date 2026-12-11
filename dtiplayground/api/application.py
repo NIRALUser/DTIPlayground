@@ -171,8 +171,13 @@ class ApplicationAPI:
             try:
                 import dtiplayground
                 path = Path(dtiplayground.__file__).resolve().parent.parent.joinpath('README.md');
-                res= self.getTextFileContentAsWhole(path)
-                res= utils.add_request_id(res)
+                if not path.is_file():
+                    ## an installed package (pip, conda, the Docker image) has no README.md next to it: not found
+                    sc=404
+                    res=utils.error_message("README.md not found: {}".format(path),404,request_id)
+                else:
+                    res= self.getTextFileContentAsWhole(path)
+                    res= utils.add_request_id(res)
             except Exception as e:
                 sc=500
                 exc=traceback.format_exc()

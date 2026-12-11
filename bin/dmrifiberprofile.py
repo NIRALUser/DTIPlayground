@@ -806,7 +806,7 @@ def get_args():
     ## run command
     parser_run=subparsers.add_parser('run',help='Run pipeline',epilog=module_help_str)
     parser_run.add_argument('-i','--input-file-list',help='Input datasheet(s), or a folder: the files of the scans below it are detected\n(dmrifiberprofile make-datasheet -h) and written to <output_dir>/datasheet_detected.csv',type=str,nargs='+',required=True)
-    parser_run.add_argument('--id-regex',help="Case id from the file names of a folder input: group 1 (default: the part before '_dwi')",default=None)
+    parser_run.add_argument('--id-regex',help="Case id from the file names of a folder input: group 1 (default: the part before '_dwi', else the name without its suffix such as _QCed_tensor or _FA)",default=None)
     parser_run.add_argument('--registration-folder',metavar='NAME',help="Name of the folder with the registration output in each subject's folder (a name or a pattern, e.g.\n"
                          "DTI_Register_run2 or 'DTI_Reg*'), to choose one when a scan was registered more than once: the displacement\n"
                          "field (native space) or the registered images (atlas space) are only taken from below a folder of that name.\n"
@@ -833,7 +833,7 @@ def get_args():
     parser_make_datasheet.add_argument('base_dir',help="Folder with the scans (any layout below it)")
     parser_make_datasheet.add_argument('-o','--output',help="Output datasheet (CSV)",required=True)
     parser_make_datasheet.add_argument('-p','--protocols',metavar='PROTOCOLS_FILE',help="Protocol (EXTRACT_Profile): properties to profile, useDisplacementField (default: the module defaults)",default=None)
-    parser_make_datasheet.add_argument('--id-regex',help="Case id from the file names: group 1 (default: the part before '_dwi')",default=None)
+    parser_make_datasheet.add_argument('--id-regex',help="Case id from the file names: group 1 (default: the part before '_dwi', else the name without its suffix such as _QCed_tensor or _FA)",default=None)
     parser_make_datasheet.add_argument('--registration-folder',metavar='NAME',help="Name of the folder with the registration output in each subject's folder (a name or a pattern, e.g.\n"
                          "DTI_Register_run2 or 'DTI_Reg*'), to choose one when a scan was registered more than once: the displacement\n"
                          "field (native space) or the registered images (atlas space) are only taken from below a folder of that name.\n"

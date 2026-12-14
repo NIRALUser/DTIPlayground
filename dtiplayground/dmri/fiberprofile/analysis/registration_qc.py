@@ -76,8 +76,10 @@ comparison into a standardised deviation (z):
 Without a normative model, raw subject-vs-atlas scores are used (age-confounded)
 and the age itself is not needed.
 
-The age of a scan is read from the session folder name (``ses-<N>m`` by default,
-see ``--age-regex``).  Cohorts that name sessions by visit instead (HBCD's
+The age of a scan is read from its session name (``ses-<N>m`` by default,
+see ``--age-regex``), else from its file name and the folder names of its path,
+nearest folder first (``sub-01/ses-12m/sub-01_ses-V02_..._Registered_FA.nii.gz``
+is 12 months).  Cohorts that name sessions by visit instead (HBCD's
 ``ses-V02``, say) supply the ages in a table with ``--age-csv`` (a BIDS
 ``participants.tsv`` / ``sessions.tsv`` works: the subject, session and age
 columns are auto-detected -- an age column named after none of the usual
@@ -196,17 +198,30 @@ from dtiplayground.dmri.common.age_table import (  # noqa: E402  (kept importabl
     load_age_table)
 
 
-def age_for_session(subject, session, age_table, age_re, fallback=None):
-    """Age in months from the table (session- then subject-level), else the session name, else *fallback* (months;
-    None: no age)."""
+def _age_match(age_re, text):
+    """Group 1 of *age_re* in *text* as a float, None without a (numeric) match."""
+    m = age_re.search(text)
+    try:
+        return float(m.group(1)) if m else None
+    except (ValueError, IndexError, TypeError):
+        return None
+
+
+def age_for_session(subject, session, age_table, age_re, fallback=None, path=None):
+    """Age in months from the table (session- then subject-level), else the session name, else (with *path*, a file
+    of the scan) the file name and then the folder names of *path*, nearest first, else *fallback* (months; None: no
+    age).  The path matters when the session of the file name carries no age but a folder does
+    (``sub-01/ses-12m/sub-01_ses-V02_..._Registered_FA.nii.gz``, or a scan named without ``ses-``)."""
     age = age_from_table(subject, session, age_table)
     if age is not None:
         return age
-    m = age_re.search(session)
-    try:
-        age = float(m.group(1)) if m else None
-    except (ValueError, IndexError):
-        age = None
+    age = _age_match(age_re, session)
+    if age is None and path:
+        for part in reversed(os.path.abspath(path).split(os.sep)):
+            if part:
+                age = _age_match(age_re, part)
+                if age is not None:
+                    break
     return fallback if age is None else age
 
 
@@ -312,8 +327,8 @@ def find_sessions(root, age_table=None, age_re=AGE_RE, age_fallback=None, regist
     of ``AtlasReg``, and DTI_Register outputs are only taken from below a folder of that name.  Without it, the
     outputs of the same scan in several folders are one entry, and the path that sorts first wins (with a warning).
 
-    ``age`` is *age_fallback* (months, listed in the log) when neither *age_table*
-    nor the session name supplies one, else None; such scans are still returned
+    ``age`` is *age_fallback* (months, listed in the log) when neither *age_table*, the session name nor the
+    file and folder names of the scan (*age_re*, nearest first) supply one, else None; such scans are still returned
     (age is only *required* for the age-binned normative model -- the caller decides).
     """
     scans = {}  # (subject, session, prefix) -> entry
@@ -322,7 +337,7 @@ def find_sessions(root, age_table=None, age_re=AGE_RE, age_fallback=None, regist
     def add(subject_dir, session, subject, prefix, metric, f):
         key = (subject, session, prefix)
         if key not in scans:
-            age = age_for_session(subject_dir, session, age_table, age_re)
+            age = age_for_session(subject_dir, session, age_table, age_re, path=f)
             if age is None and os.path.join(subject, session) not in no_age:
                 no_age.append(os.path.join(subject, session))
             scans[key] = {"id": f"{subject}_{session}_{prefix}", "subject": subject, "session": session,
@@ -379,7 +394,7 @@ def find_sessions(root, age_table=None, age_re=AGE_RE, age_fallback=None, regist
         log.warning("no age information for %d session(s) (e.g. %s)%s", len(no_age),
                     ", ".join("/".join(d.split(os.sep)[-2:]) for d in no_age[:3]),
                     "" if len(no_age) < 4 else ", ...")
-        log.warning("  the session name carries no age and no --age-csv entry matched; "
+        log.warning("  neither the session name nor the path carries an age and no --age-csv entry matched; "
                     "raw QC still runs, but the age-binned normative model cannot be used")
     return [scans[k] for k in sorted(scans)]
 
@@ -1483,7 +1498,8 @@ def configure_parser(p):
                    help="Units of the --age-csv age column, and of the ages in registration_qc.csv (column "
                         "age_<units>; default: months)")
     p.add_argument("--age-regex", default=AGE_RE.pattern,
-                   help=f"Regex whose first group is the session-name age in months (default: {AGE_RE.pattern!r})")
+                   help=f"Regex whose first group is the age in months, matched on the session name, else on the file name "
+                        f"and the folder names of the scan, nearest first (default: {AGE_RE.pattern!r})")
     p.add_argument("--age-fallback", type=float, default=None, metavar="AGE",
                    help="Age (in --age-units) of the sessions that neither --age-csv nor the session name gives one; "
                         "they are listed in the log (default: none, those sessions are in no age bin)")

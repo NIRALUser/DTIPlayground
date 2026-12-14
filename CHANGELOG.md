@@ -3,6 +3,10 @@
 All notable changes to DTI Playground. The versions are those of `dtiplayground` on PyPI and of the
 `niraluser/dtiplayground` Docker image; `dmriprep`, `dmrifiberprofile` and `dmriplayground` share them.
 
+##### Unreleased
+- `dmrifiberprofile qc-registration`: when the session name carries no age, `--age-regex` is also tried on the file name and the folder names of the scan, nearest folder first (`sub-01/ses-12m/dwi/sub-01_ses-V02_dwi_Registered_FA.nii.gz` or `.../ses-12m/dwi/scan_dwi_Registered_FA.nii.gz` is 12 months); `--age-csv` and the session name still come first
+- `make-datasheet --help`: the description gives the case id of names without `_dwi`
+
 ##### 2026-12-11 (v0.9.24)
 - `dmrifiberprofile run -i <folder>` / `make-datasheet`: the file names no longer need `_dwi`. A name without it is grouped by the name without its suffix (`_QCed_tensor`, `_DTI_Registered`, `_FA`, ...), the case id being the shortest such name the other names of the scan begin with (`sub-01_ses-1` for `sub-01_ses-1_QCed_tensor.nrrd` and `sub-01_ses-1_FA.nii.gz`); a part starting with a BIDS entity (`_run-2`) makes a scan of its own. Names with `_dwi` keep their case ids
 - Web server: `/api/v1/files/get-readme` answers 404 (not 500) when the installed package has no README.md (pip, conda, the Docker image); the Docs page shows its link to the README on GitHub as before

@@ -337,6 +337,12 @@ so 3.5 months is in ``0-3m``. The tables of ``--stats-dir`` give the age of ever
 ``age_<units>``, in ``--age-units`` (``age_months`` by default; ``--age-units years`` for a table in years gives
 ``age_years``). ``qc-registration`` writes the age of each session in ``registration_qc.csv`` the same way.
 
+``qc-registration`` reads the age the same way from the scans: the row of ``--age-csv``, else ``--age-regex`` on the
+session name, else on the file name and then the folder names of the path of the scan, nearest folder first, else
+``--age-fallback``. ``sub-01/ses-12m/dwi/sub-01_ses-V02_dwi_Registered_FA.nii.gz`` is 12 months although its session
+is ``ses-V02``, as is ``sub-01/ses-12m/dwi/scan_dwi_Registered_FA.nii.gz``. With a regex of your own the age can be in
+any folder (``--age-regex '(\d+)mo'`` reads 12 from ``.../visit_12mo/ses-1/...``).
+
 Batches: sites and scanners
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

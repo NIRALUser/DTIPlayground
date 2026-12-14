@@ -179,8 +179,9 @@ A normative model is built from a reference cohort of typical scans already regi
    The model is age binned, so sessions without an age are skipped (with a warning). The ages come from
    `--age-csv` (subject, session and age columns are detected; `--age-column`, `--age-subject-column`,
    `--age-session-column` and `--age-units` override the detection), else from `--age-regex` on the session name
-   (default ``ses-(\d+)m``), else from `--age-fallback`. `--bins` gives the age bins in months, inclusive, the
-   oldest one open ended; each should hold enough scans. `--min-count` (default 2) is the number of scans a voxel
+   (default ``ses-(\d+)m``), else on the file name and the folder names of the scan path (nearest first), else
+   from `--age-fallback`. `--bins` gives the age bins in months, inclusive, the oldest one open ended; each should
+   hold enough scans. `--min-count` (default 2) is the number of scans a voxel
    needs for a valid model. `--tensor-flip auto` (the default) corrects the tensor frame of the reference scans
    (flips, voxel frame).
 

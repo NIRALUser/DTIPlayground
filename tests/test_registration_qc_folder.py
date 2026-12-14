@@ -62,3 +62,45 @@ class RegistrationFolder(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class AgeFromPath(unittest.TestCase):
+    """The age regex is tried on the session name, then on the file name and the folders of the scan, nearest first."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = self.tmp.name
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _ages(self, rel, **kw):
+        _touch(os.path.join(self.root, rel))
+        return {s['id']: s['age'] for s in rq.find_sessions(self.root, **kw)}
+
+    def test_session_folder_when_the_file_session_has_no_age(self):
+        self.assertEqual(self._ages('sub-01/ses-12m/dwi/sub-01_ses-V02_dwi_Registered_FA.nii.gz'),
+                         {'sub-01_ses-V02_dwi': 12.0})
+
+    def test_session_folder_when_the_file_has_no_session(self):
+        self.assertEqual(self._ages('sub-01/ses-12m/dwi/scan_dwi_Registered_FA.nii.gz'), {'sub-01_ses-12m_scan_dwi': 12.0})
+
+    def test_session_name_wins_over_the_folders(self):
+        self.assertEqual(self._ages('sub-01/ses-24m/sub-01_ses-06m_dwi_Registered_FA.nii.gz'),
+                         {'sub-01_ses-06m_dwi': 6.0})
+
+    def test_nearest_folder_first_with_a_custom_regex(self):
+        import re
+        ages = self._ages('cohort_36mo/sub-01/visit_12mo/ses-1/sub-01_ses-1_dwi_Registered_FA.nii.gz',
+                          age_re=re.compile(r'(\d+)mo'))
+        self.assertEqual(ages, {'sub-01_ses-1_dwi': 12.0})
+
+    def test_no_age_anywhere(self):
+        self.assertEqual(self._ages('sub-01/ses-V02/sub-01_ses-V02_dwi_Registered_FA.nii.gz'),
+                         {'sub-01_ses-V02_dwi': None})
+        self.assertEqual(self._ages('sub-01/ses-V02/sub-01_ses-V02_dwi_Registered_FA.nii.gz', age_fallback=30.0),
+                         {'sub-01_ses-V02_dwi': 30.0})
+
+    def test_table_wins_over_the_path(self):
+        self.assertEqual(self._ages('sub-01/ses-12m/sub-01_ses-V02_dwi_Registered_FA.nii.gz',
+                                    age_table={('01', 'v02'): 14.0}),
+                         {'sub-01_ses-V02_dwi': 14.0})

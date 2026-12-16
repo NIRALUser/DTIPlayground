@@ -438,7 +438,8 @@ The output folders are in the ``-o`` folder (``--plots-dir``, ``--stats-dir``, `
   ``--max-diffusivity``),
   ``profile_qc_mean.csv`` (every profile compared with the prior, with the outlier decision of its tract and scan) and
   ``profile_qc_mean_clean.csv`` (the comparison on the cleaned data); ``batch_shifts_mean.csv`` with ``--envelope-batch-correct``. ``mean`` is
-  ``--corr-reference``.
+  ``--corr-reference``. ``qc_summary.csv`` and ``qc_summary_tracts.csv`` give the QC in numbers: how many scans had
+  profile data, were removed altogether, lost some of their profiles or none, and how many pass in each tract.
 - ``--clean-dir``: the cleaned tables, in the layout of ``--profiles-dir``, with their age-bin statistics. A scan
   missing more than ``--max-missing-tracts`` (default 0.5; 1: no limit) of the tracts after the profile QC (absent
   from the tables of a tract, or a profile outlier there) is removed from every table: what is left of it is not
@@ -484,6 +485,12 @@ floats in ``--age-units``, in a column named after them (``age_months`` by defau
    * - ``out_of_range.csv``
      - when a diffusivity is out of range (``--max-diffusivity``)
      - tract, metric and scan
+   * - ``qc_summary.csv``
+     - always
+     - count (scans with data, removed, partially removed, ...)
+   * - ``qc_summary_tracts.csv``
+     - always
+     - tract
 
 **summary_mean_all.csv, summary_median_all.csv, summary_mean.csv, summary_median.csv** -- the whole-tract value of
 every metric: the mean (or median) of the profile along the arc length, ignoring missing positions and those sampled
@@ -564,6 +571,45 @@ has the header line when no shift can be estimated (the run then warns).
 - ``n_values``: the values of the profile; ``n_out_of_range``: those dropped, ``share`` the ratio
 - ``max_value``, ``min_value``: the largest and the smallest positive value of the profile, in mm^2/s
 - ``arc_from``, ``arc_to``: the arc length range of the values dropped (whether at the ends of the tract or inside)
+
+**qc_summary.csv** -- the QC in numbers, one row per count. A scan (profile column) counts when it has values in
+at least one tract; each such scan is in exactly one of *fully removed*, *partially removed* and *no failing
+profile*. The run log lists the same numbers.
+
+- ``item``:
+
+  - ``scans with profile data``
+  - ``fully removed``: no profile of the scan is left, followed by one row per reason that occurs:
+    ``fully removed: registration`` (``--registration-qc``), ``preprocessing`` (``--prep-qc``), ``no age``
+    (``--exclude-no-age``), ``all profiles outliers`` (every profile of the scan is a profile outlier) and ``most
+    tracts missing`` (``--max-missing-tracts``, with ``--clean-dir``); a scan has the first reason that applies, in
+    this order
+  - ``partially removed``: some profiles of the scan are profile outliers, the others are kept
+  - ``no failing profile``: every profile of the scan is kept (without ``--prior-stats-dir`` there is no profile
+    QC, and every scan that is not removed up front is here)
+  - ``kept with profiles not checked`` (with ``--prior-stats-dir``): kept scans with a profile that could not be
+    compared with the prior (no age, no age bin, or no prior values for it), which is kept unchecked
+  - ``all tracts present``: scans with a profile in every tract of the input; ``all tracts present after the QC``:
+    kept scans with a profile left in every tract
+  - ``profiles (scan x tract) kept``: the profiles left of those with data (here ``n_scans`` counts profiles and
+    ``percent_of_scans`` is of the profiles with data)
+
+- ``n_scans``; ``n_subjects``: the distinct subjects of those scans (a subject with several sessions can be in more
+  than one row); ``percent_of_scans``: of the scans with profile data
+- ``description``
+
+**qc_summary_tracts.csv** -- one row per tract.
+
+- ``tract``
+- ``n_scans_with_profile``: the scans with values in the tract
+- ``n_scans_removed``: of those, the scans removed altogether (the reasons above)
+- ``n_profile_outliers``: the profile outliers of the tract among the other scans, of them ``n_value_outliers`` and
+  ``n_shape_outliers`` (a profile can be both)
+- ``n_scans_passing``, ``n_subjects_passing``: the scans (subjects) whose profile of the tract is kept;
+  ``n_not_checked``: of those, the profiles that were not compared with the prior
+- ``percent_passing``: of ``n_scans_with_profile``; ``percent_passing_of_all_scans``: of every scan with profile data
+- ``median_shape_r``, ``median_joint_frac_inside``: the medians of ``shape_r`` and ``joint_frac_inside`` (as in
+  ``profile_qc_<ref>.csv``) over the profiles of the tract compared with the prior
 
 Imputing the profiles
 ~~~~~~~~~~~~~~~~~~~~~

@@ -117,7 +117,9 @@ of every metric per (tract, dataset), before the profile outliers are removed),
 ``profile_qc_<reference>.csv`` (every profile compared with the prior: per-metric
 detail, and the outlier decision of its (subject-session, tract)) and
 ``excluded_cases.csv`` (registration, preprocessing, no age and profile exclusions, one
-row each).  The plots of all the data go to ``--plots-dir``/Plots, with one
+row each), ``qc_summary.csv`` (the scans with profile data, fully removed (by reason),
+partially removed and without a failing profile) and ``qc_summary_tracts.csv`` (the
+scans passing, removed and flagged per tract).  The plots of all the data go to ``--plots-dir``/Plots, with one
 box+violin figure per (metric, age-bin).  With ``--clean-dir``, the flagged
 profiles are removed from ALL metric tables of their tract and cleaned profiles
 are written there; ``--stats-dir`` then also gets ``summary_mean.csv`` /
@@ -694,6 +696,161 @@ def write_excluded_cases(reg_failed, prep_failed, groups, out_dir, filename="exc
     path = os.path.join(out_dir, filename)
     pd.DataFrame(rows, columns=["sub", "ses", "prefix", age_column(), "tract", "reason"]).to_csv(path, index=False)
     return path, len(rows)
+
+
+def scan_tracts_with_data(inputs):
+    """{scan: {tracts}} of the scans with values in some table of the tract (before any exclusion; a profile column
+    that is empty in every metric of the tract does not count)."""
+    from collections import defaultdict
+    have = defaultdict(set)
+    for path in inputs:
+        tract = tract_and_metric(path)[0]
+        try:
+            df = read_profile_table(path).apply(pd.to_numeric, errors="coerce")
+        except Exception as e:
+            log.warning("could not read %s: %s", path, e)
+            continue
+        for case in df.columns[df.notna().to_numpy().any(axis=0)]:
+            have[str(case)].add(tract)
+    return dict(have)
+
+
+def _subject_of(scan):
+    return str(scan).split("_")[0]
+
+
+def qc_summary(inputs, reg_ss=(), reg_full=(), prep_failed=(), no_age=(), groups=None, most_missing=None,
+               profile_qc=False):
+    """The QC in numbers: (overall rows, per tract rows) for ``qc_summary.csv`` and ``qc_summary_tracts.csv``.
+
+    A scan is a profile column (``<subject>_<session>_<prefix>``). Each scan with profile data is in exactly one of:
+    *fully removed* (no profile left: registration, preprocessing, no age with --exclude-no-age, every profile a
+    profile outlier, or most tracts missing), *partially removed* (some of its profiles are profile outliers) or
+    *no failing profile*. The subject counts are the distinct subjects of those scans (a subject with several
+    sessions can be in more than one row).
+    """
+    have = scan_tracts_with_data(inputs)
+    tracts = sorted({tract_and_metric(p)[0] for p in inputs})
+    reg_ss, reg_full, prep_failed, no_age = set(reg_ss), set(reg_full), set(prep_failed), set(no_age)
+    most_missing = dict(most_missing or {})
+    outliers, value_out, shape_out, checked = {}, {}, {}, {}
+    if groups is not None and len(groups):
+        for _, g in groups.iterrows():
+            key = (str(g["subject_session"]), g["tract"])
+            checked[key] = g
+            if bool(g["is_outlier"]):
+                outliers.setdefault(key[0], set()).add(key[1])
+            if bool(g["is_value_outlier"]):
+                value_out.setdefault(key[1], set()).add(key[0])
+            if bool(g["is_shape_outlier"]):
+                shape_out.setdefault(key[1], set()).add(key[0])
+
+    def removal_reason(scan):
+        if scan in reg_full or subject_session_of(scan) in reg_ss:
+            return "registration"
+        if scan in prep_failed:
+            return "preprocessing"
+        if scan in no_age:
+            return "no age"
+        if have[scan] <= outliers.get(scan, set()):
+            return "all profiles outliers"
+        if scan in most_missing:
+            return "most tracts missing"
+        return None
+
+    status, reason = {}, {}
+    for scan in have:
+        reason[scan] = removal_reason(scan)
+        if reason[scan]:
+            status[scan] = "fully removed"
+        elif outliers.get(scan, set()) & have[scan]:
+            status[scan] = "partially removed"
+        else:
+            status[scan] = "no failing profile"
+    kept = [s for s in have if status[s] != "fully removed"]
+    unchecked = [s for s in kept if any((s, t) not in checked for t in have[s])] if profile_qc else []
+
+    n_scans = len(have)
+
+    def row(item, scans, description):
+        scans = list(scans)
+        return {"item": item, "n_scans": len(scans), "n_subjects": len({_subject_of(s) for s in scans}),
+                "percent_of_scans": round(100.0 * len(scans) / n_scans, 1) if n_scans else np.nan,
+                "description": description}
+
+    def with_status(st):
+        return [s for s in have if status[s] == st]
+
+    rows = [
+        row("scans with profile data", have, "scans (profile columns) with values in at least one tract"),
+        row("fully removed", with_status("fully removed"), "no profile of the scan is left"),
+    ]
+    for r in ("registration", "preprocessing", "no age", "all profiles outliers", "most tracts missing"):
+        scans = [s for s in have if reason[s] == r]
+        if scans:
+            rows.append(row("fully removed: " + r, scans, {
+                "registration": "failed the registration QC (--registration-qc)",
+                "preprocessing": "failed the preprocessing QC (--prep-qc)",
+                "no age": "no age (--exclude-no-age)",
+                "all profiles outliers": "every profile of the scan is a profile outlier",
+                "most tracts missing": "more than --max-missing-tracts of the tracts absent or outliers"}[r]))
+    rows += [
+        row("partially removed", with_status("partially removed"),
+            "some profiles of the scan are profile outliers, the others are kept"),
+        row("no failing profile", with_status("no failing profile"),
+            "every profile of the scan is kept" + ("" if profile_qc else " (no profile QC: no --prior-stats-dir)")),
+    ]
+    if profile_qc:
+        rows.append(row("kept with profiles not checked", unchecked,
+                        "kept scans with a profile not compared with the prior (no age, no age bin or no prior "
+                        "values for it): kept unchecked"))
+    rows.append(row("all tracts present", [s for s in have if len(have[s]) == len(tracts)],
+                    f"scans with a profile in every one of the {len(tracts)} tracts before the QC"))
+    left = {s: have[s] - outliers.get(s, set()) for s in kept}
+    rows.append(row("all tracts present after the QC", [s for s in kept if len(left[s]) == len(tracts)],
+                    "kept scans with a profile left in every tract"))
+    n_prof = sum(len(v) for v in have.values())
+    n_prof_left = sum(len(v) for v in left.values())
+    rows.append({"item": "profiles (scan x tract) kept", "n_scans": n_prof_left, "n_subjects": np.nan,
+                 "percent_of_scans": round(100.0 * n_prof_left / n_prof, 1) if n_prof else np.nan,
+                 "description": f"{n_prof_left} of the {n_prof} profiles with data are left (n_scans: profiles; "
+                                "percent: of the profiles with data)"})
+
+    trows = []
+    for t in tracts:
+        with_t = [s for s in have if t in have[s]]
+        removed = [s for s in with_t if status[s] == "fully removed"]
+        prof_out = [s for s in with_t if status[s] != "fully removed" and t in outliers.get(s, set())]
+        passing = [s for s in with_t if status[s] != "fully removed" and t not in outliers.get(s, set())]
+        g = [checked[(s, t)] for s in with_t if (s, t) in checked]
+        r_vals = [x["shape_r"] for x in g if pd.notna(x.get("shape_r"))]
+        f_vals = [x["joint_frac_inside"] for x in g if pd.notna(x.get("joint_frac_inside"))]
+        trows.append({
+            "tract": t, "n_scans_with_profile": len(with_t), "n_scans_removed": len(removed),
+            "n_profile_outliers": len(prof_out),
+            "n_value_outliers": len([s for s in prof_out if s in value_out.get(t, ())]),
+            "n_shape_outliers": len([s for s in prof_out if s in shape_out.get(t, ())]),
+            "n_not_checked": len([s for s in passing if (s, t) not in checked]) if profile_qc else 0,
+            "n_scans_passing": len(passing), "n_subjects_passing": len({_subject_of(s) for s in passing}),
+            "percent_passing": round(100.0 * len(passing) / len(with_t), 1) if with_t else np.nan,
+            "percent_passing_of_all_scans": round(100.0 * len(passing) / n_scans, 1) if n_scans else np.nan,
+            "median_shape_r": round(float(np.median(r_vals)), 4) if r_vals else np.nan,
+            "median_joint_frac_inside": round(float(np.median(f_vals)), 4) if f_vals else np.nan})
+    return rows, trows
+
+
+def write_qc_summary(out_dir, rows, trows):
+    """``qc_summary.csv`` and ``qc_summary_tracts.csv`` under *out_dir*; returns their paths."""
+    os.makedirs(out_dir, exist_ok=True)
+    path = os.path.join(out_dir, "qc_summary.csv")
+    tpath = os.path.join(out_dir, "qc_summary_tracts.csv")
+    pd.DataFrame(rows, columns=["item", "n_scans", "n_subjects", "percent_of_scans", "description"]).to_csv(
+        path, index=False)
+    pd.DataFrame(trows, columns=["tract", "n_scans_with_profile", "n_scans_removed", "n_profile_outliers",
+                                 "n_value_outliers", "n_shape_outliers", "n_not_checked", "n_scans_passing",
+                                 "n_subjects_passing", "percent_passing", "percent_passing_of_all_scans",
+                                 "median_shape_r", "median_joint_frac_inside"]).to_csv(tpath, index=False)
+    return path, tpath
 
 
 def write_agebin_stats(inputs, bins, ddof, plots_dir=None, dpi=130, exclude_ids=None, exclude_full=None):
@@ -1357,7 +1514,7 @@ def configure_parser(p):
     p.add_argument("--stats-dir", default="Profiles_Stats",
                    help="Output folder for the tables of the QC: whole-tract summaries (summary_mean/median.csv: "
                         "cleaned data, *_all.csv: before the profile outliers are removed), profile QC, outliers, "
-                        "excluded cases (default: Profiles_Stats)")
+                        "excluded cases, QC summary (qc_summary.csv, qc_summary_tracts.csv) (default: Profiles_Stats)")
     p.add_argument("--keep-outside-brain", action="store_true",
                    help="Keep the profile locations that a metric reports as 0 (fibers sampled outside the brain "
                         "mask); by default they are read as missing on every metric of that tract and case")
@@ -1789,6 +1946,16 @@ def run_args(args, p) -> int:
         log.info("Wrote %d excluded-case rows (%d registration, %d preprocessing, %d no age, %d profile, %d most "
                  "tracts missing) to %s", n_exc, len(reg_failed), len(prep_failed), len(no_age), n_prof_out,
                  len(most_missing), exc_path)
+
+    # --- the QC in numbers: scans kept, partially and fully removed, and per tract ----
+    rows, trows = qc_summary(inputs, reg_ss, reg_full, prep_failed, no_age, groups, most_missing,
+                             profile_qc=groups is not None)
+    sum_path, tsum_path = write_qc_summary(stats_root, rows, trows)
+    log.info("QC summary (%s, per tract in %s):", sum_path, tsum_path)
+    for r in rows:
+        log.info("  %-34s %5d %s%s", ("  " if ": " in r["item"] else "") + r["item"], r["n_scans"],
+                 "profile(s)" if r["item"].startswith("profiles") else "scan(s)",
+                 "" if pd.isna(r["n_subjects"]) else ", {} subject(s)".format(int(r["n_subjects"])))
 
     return 0
 

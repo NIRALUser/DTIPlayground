@@ -443,8 +443,14 @@ class TestOutputFolders(unittest.TestCase):
                                               '--no-plots']), 0)
             self.assertEqual(sorted(os.listdir(stats)),
                              ['excluded_cases.csv', 'profile_qc_mean.csv',
-                              'profile_qc_mean_clean.csv', 'summary_mean.csv', 'summary_mean_all.csv',
-                              'summary_median.csv', 'summary_median_all.csv'])
+                              'profile_qc_mean_clean.csv', 'qc_summary.csv', 'qc_summary_tracts.csv',
+                              'summary_mean.csv', 'summary_mean_all.csv', 'summary_median.csv',
+                              'summary_median_all.csv'])
+            summary = pd.read_csv(os.path.join(stats, 'qc_summary.csv')).set_index('item')['n_scans']
+            self.assertEqual((summary['scans with profile data'], summary['fully removed'],
+                              summary['no failing profile']), (8, 1, 7))  # sub-003 is an outlier in both tracts
+            tracts = pd.read_csv(os.path.join(stats, 'qc_summary_tracts.csv')).set_index('tract')
+            self.assertEqual(list(tracts['n_scans_passing']), [7, 7])
             self.assertFalse(os.path.exists(plots) and os.listdir(plots))
             self.assertFalse(os.path.exists(clean_plots) and os.listdir(clean_plots))
             excluded = pd.read_csv(os.path.join(stats, 'excluded_cases.csv'), dtype=str)

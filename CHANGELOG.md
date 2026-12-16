@@ -3,7 +3,7 @@
 All notable changes to DTI Playground. The versions are those of `dtiplayground` on PyPI and of the
 `niraluser/dtiplayground` Docker image; `dmriprep`, `dmrifiberprofile` and `dmriplayground` share them.
 
-##### Unreleased
+##### 2026-12-16 (v0.9.26)
 - `dmrifiberprofile qc-profiles`: `Profiles_Stats/qc_summary.csv`, the QC in numbers: the scans with profile data, fully removed (with one row per reason: registration, preprocessing, no age, all profiles outliers, most tracts missing), partially removed (some profiles outliers) and without a failing profile, the kept scans with profiles that could not be checked against the prior, the scans with every tract before and after the QC, and the profiles kept, each with its number of distinct subjects; `qc_summary_tracts.csv`, per tract the scans with a profile, removed, profile outliers (value, shape), passing (scans and subjects) and the median shape correlation and envelope fraction. The run log lists the summary
 
 ##### 2026-12-14 (v0.9.25)

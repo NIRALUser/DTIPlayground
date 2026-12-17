@@ -254,6 +254,13 @@ interface (`bids_dir output_dir participant|group`):
   field`, `FWF`, `NDI`, `ODI` when the pipeline writes them). `dmriprep batch-report <output_dir>` does the same for
   any batch.
 
+`compare-dwi` tells which of two raw DWI scans of the same session (same sequence) has the higher image quality, as a
+score (about the percentage by which the errors of the first scan are lower than those of the second) with a 95%
+interval:
+```
+    $ dmriprep compare-dwi sub-01_ses-1_run-1_dwi.nii.gz sub-01_ses-1_run-2_dwi.nii.gz -o comparison
+```
+
 `run-batch` processes datasets listed in a datasheet (TSV or CSV), e.g. NRRD files outside of BIDS, with the same
 options:
 ```

@@ -376,6 +376,52 @@ Other outputs
 were removed after eddy (see the ``stripBaselineOnlyImage`` option of SUSCEPTIBILITY_Correct). These volumes are
 not excluded volumes.
 
+Comparing two raw scans of a session
+------------------------------------
+
+When a DWI was acquired twice in a session (for example repeated because of motion), ``dmriprep compare-dwi`` tells which
+of the two raw files has the higher image quality:
+
+.. code-block:: bash
+
+    $ dmriprep compare-dwi sub-01_ses-1_run-1_dwi.nii.gz sub-01_ses-1_run-2_dwi.nii.gz -o comparison
+
+The inputs are NRRD files, or NIfTI files with their ``.bval`` and ``.bvec``. Both scans must have the same subject,
+session, scanner and sequence, and neither may be preprocessed: denoising or interpolation lowers the noise of a scan
+without making it the better acquisition. The volumes are matched by b-value and gradient direction. The command stops
+when the voxel sizes or the gradients don't fit, and warns when the image sizes, the number of volumes, the brain mask
+volumes or the acquisition parameters in the JSON sidecars differ.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Metric
+     - Meaning
+   * - neighboring DWI correlation
+     - as in QC_Report, all shells; higher is better
+   * - tensor fit residual
+     - misfit of a robust tensor fit on the shells up to b = 1600, in % of the b=0 signal; lower is better
+   * - SNR (b=0)
+     - mean b=0 signal over the high frequency noise of the volumes; fine anatomy counts as noise, so it is lower than
+       a real SNR and only meant for comparing the two scans
+   * - motion
+     - mean displacement (mm) of the volumes from their tensor prediction; it includes the eddy current shifts, which are
+       about the same in both scans
+   * - volumes without bad slice
+     - bad slices as in QC_Report, over all the volumes of the scan, so that an incomplete scan counts too
+
+Each metric becomes 100 x the log ratio of the errors of B and A. The **quality score** is the mean of the first four
+(the error per volume) plus the last one (an estimate improves with the square root of the number of volumes). It reads
+as the approximate percentage by which the errors of A are lower than those of B: positive when A is better, negative
+when B is better. The 95% interval comes from resampling the volumes. A score below 5 in size, or an interval that
+includes 0, is reported as similar quality. The score ranks two scans of one session; it is not a pass/fail criterion and
+can't be compared across subjects or sequences. The weights are a convention, so read the metrics along with the score.
+
+With ``-o``, the folder gets ``dwi_comparison.json`` (all the numbers and warnings) and ``dwi_comparison_volumes.tsv``
+(the metrics of each matched volume). ``--masks MASK_A MASK_B`` replaces the automatic brain masks (median Otsu), which
+is advisable for infants when the command warns about the masks.
+
 The cohort QC table
 -------------------
 

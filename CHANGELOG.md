@@ -3,6 +3,10 @@
 All notable changes to DTI Playground. The versions are those of `dtiplayground` on PyPI and of the
 `niraluser/dtiplayground` Docker image; `dmriprep`, `dmrifiberprofile` and `dmriplayground` share them.
 
+##### Unreleased
+- `dmriprep compare-dwi A B`: which of two raw DWI scans of the same session (same subject, scanner and sequence) has the higher image quality. The volumes are matched by b-value and gradient direction and compared by the neighboring DWI correlation, tensor fit residual, SNR, motion and the number of volumes without a bad slice; the result is one score with a 95% interval (`-o`: also as JSON, with a table per volume)
+- Fixed: DWIs with intensities above 32767 wrapped around to negative values, without a message. This concerned NIfTI files whose scale factor takes the values out of the stored integer type (when loading), and unsigned 16 bit, 32 bit and floating point DWIs (when writing the 16 bit images of the pipeline). Such a DWI is now divided by the smallest sufficient power of 2 when it is loaded (NIfTI and NRRD), with a warning in the log; scans processed together (e.g. opposite phase encodings) are divided by the same factor. The ratios between the volumes, hence the tensors, don't change
+
 ##### 2026-12-16 (v0.9.26)
 - `dmrifiberprofile qc-profiles`: `Profiles_Stats/qc_summary.csv`, the QC in numbers: the scans with profile data, fully removed (with one row per reason: registration, preprocessing, no age, all profiles outliers, most tracts missing), partially removed (some profiles outliers) and without a failing profile, the kept scans with profiles that could not be checked against the prior, the scans with every tract before and after the QC, and the profiles kept, each with its number of distinct subjects; `qc_summary_tracts.csv`, per tract the scans with a profile, removed, profile outliers (value, shape), passing (scans and subjects) and the median shape correlation and envelope fraction. The run log lists the summary
 

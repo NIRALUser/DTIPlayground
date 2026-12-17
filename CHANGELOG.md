@@ -3,7 +3,7 @@
 All notable changes to DTI Playground. The versions are those of `dtiplayground` on PyPI and of the
 `niraluser/dtiplayground` Docker image; `dmriprep`, `dmrifiberprofile` and `dmriplayground` share them.
 
-##### Unreleased
+##### 2026-12-17 (v0.9.27)
 - `dmriprep compare-dwi A B`: which of two raw DWI scans of the same session (same subject, scanner and sequence) has the higher image quality. The volumes are matched by b-value and gradient direction and compared by the neighboring DWI correlation, tensor fit residual, SNR, motion and the number of volumes without a bad slice; the result is one score with a 95% interval (`-o`: also as JSON, with a table per volume)
 - Fixed: DWIs with intensities above 32767 wrapped around to negative values, without a message. This concerned NIfTI files whose scale factor takes the values out of the stored integer type (when loading), and unsigned 16 bit, 32 bit and floating point DWIs (when writing the 16 bit images of the pipeline). Such a DWI is now divided by the smallest sufficient power of 2 when it is loaded (NIfTI and NRRD), with a warning in the log; scans processed together (e.g. opposite phase encodings) are divided by the same factor. The ratios between the volumes, hence the tensors, don't change
 

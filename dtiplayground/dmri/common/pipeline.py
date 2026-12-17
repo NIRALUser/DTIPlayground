@@ -187,6 +187,7 @@ class Pipeline:
             img.setB0Threshold(b0_threshold)
             img.getGradients()
             self.images.append(img)
+        dwi.match_intensity_divisors(self.images)
         self.original_image_information = self.images[0].information
         self.original_image_format = self.images[0].image_type
 

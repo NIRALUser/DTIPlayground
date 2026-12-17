@@ -44,6 +44,48 @@ def fsl_flip(affine_ras):
     """diag(-1,1,1) if the RAS affine has a positive determinant (FSL bvec convention), else the identity."""
     return np.diag([-1.0, 1.0, 1.0]) if np.linalg.det(np.array(affine_ras)[:3, :3]) > 0 else np.identity(3)
 
+## The pipeline writes the DWIs as 16 bit integers ('short'): larger intensities would wrap around (e.g. 40000 to -25536)
+INT16_MAX = 32767
+
+def intensity_divisor(data):
+    """Smallest power of two that brings the intensities into the 16 bit integer range (1: they fit)."""
+    finite = data if data.dtype.kind in 'iu' else data[np.isfinite(data)]
+    peak = max(abs(float(finite.min())), abs(float(finite.max()))) if finite.size else 0.0
+    divisor = 1
+    while peak / divisor > INT16_MAX:
+        divisor *= 2
+    return divisor
+
+def rescale_to_int16_range(data, filename, stored_type=None):
+    """Intensities divided by a power of two when they exceed the 16 bit integer range, and the divisor. One factor for
+    all the volumes: the ratios between them, hence the tensors, don't change."""
+    divisor = intensity_divisor(data)
+    if divisor > 1:
+        common.logger.write("{}: intensities up to {:g} exceed the 16 bit integer range and are divided by {}".format(
+            filename, float(np.nanmax(data)), divisor), common.Color.WARNING)
+        data = data / divisor
+    stored_type = np.dtype(stored_type or data.dtype)
+    if stored_type.kind in 'iu':
+        info = np.iinfo(stored_type)
+        if divisor > 1 or data.min() < info.min or data.max() > info.max: ## e.g. uint8 data with a scale factor
+            stored_type = np.dtype(np.int16)
+            data = np.rint(data)
+    return data.astype(stored_type), divisor
+
+def match_intensity_divisors(images):
+    """Scans that are processed together (e.g. opposite phase encodings) keep their relative intensities: all of them get
+    the largest divisor of the set."""
+    divisor = max([i.information.get('intensity_divisor', 1) for i in images], default=1)
+    for image in images:
+        factor = divisor // image.information.get('intensity_divisor', 1)
+        if factor > 1:
+            common.logger.write("{}: intensities divided by {}, as those of the other scans".format(image.filename, factor), common.Color.WARNING)
+            image.images = image.images / factor
+            image.information['intensity_divisor'] = divisor
+            image.information['display_range'] = [v / factor for v in image.information.get('display_range', [])]
+            image.information['volume_display_ranges'] = [[v / factor for v in r] for r in image.information.get('volume_display_ranges', [])]
+    return images
+
 def _load_nrrd(filename):
     org_data,header = nrrd.read(filename)
     
@@ -112,6 +154,8 @@ def _load_nrrd(filename):
         data=np.moveaxis(data,grad_axis,-1)
         info['sizes']=list(data.shape)
         info['image_size']=list(data.shape[0:3])
+        data,info['intensity_divisor']=rescale_to_int16_range(data,filename)
+        if info['intensity_divisor']>1: info['type']=str(data.dtype)
     ### extracting gradients
     gradients=[]
     measurement_frame = np.array(info['measurement_frame'])
@@ -162,8 +206,15 @@ def _load_nifti(filename,bvecs_file=None,bvals_file=None):
         bvecs_file=parent_dir.joinpath(Path(Path(filename).stem).stem+'.bvecs')
     loaded_image_object= nib.load(filename)
     header=loaded_image_object.header
-    org_data=loaded_image_object.get_fdata().astype(np.dtype(header.get_data_dtype()))
+    ## the values with the scale factor of the header: they can exceed the range of the stored integer type
+    stored_type = np.dtype(header.get_data_dtype())
+    org_data=loaded_image_object.get_fdata()
     image_dim = len(org_data.shape)
+    divisor = 1
+    if image_dim == 4 or stored_type.kind in 'iu':
+        org_data,divisor = rescale_to_int16_range(org_data,filename,stored_type)
+    else: ## maps
+        org_data = org_data.astype(stored_type)
     gradients=None
 
     ## extract gradients with form {'index': , 'gradient': }
@@ -229,7 +280,8 @@ def _load_nifti(filename,bvecs_file=None,bvals_file=None):
         'space_directions': space_directions.tolist(),
         'measurement_frame': np.identity(3).tolist(), ## this needs to be clarified for nifti
         'space_origin':space_origin.tolist(),
-        'type': str(header.get_data_dtype()),
+        'type': str(org_data.dtype),
+        'intensity_divisor': divisor,
         'endian' : endian,
         'original_centerings' : ['cell','cell','cell','???'][:image_dim],
         'thicknesses' : np.array([np.nan,np.nan,np.linalg.norm(space_directions[2]),np.nan]).tolist()[:image_dim],

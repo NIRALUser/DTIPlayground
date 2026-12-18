@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -148,12 +149,14 @@ class TestCompareDWI(unittest.TestCase):
     def test_command(self):
         command = [sys.executable, str(ROOT.joinpath('bin', 'dmriprep.py')), 'compare-dwi', self.a]
         out = Path(self.dir).joinpath('out')
-        run = subprocess.run(command + [self.other(_phantom(noise=30.0, seed=1)[0]), '-o', str(out)], capture_output=True, text=True)
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, [str(ROOT), os.environ.get('PYTHONPATH')])))
+        run = subprocess.run(command + [self.other(_phantom(noise=30.0, seed=1)[0]), '-o', str(out)],
+                             capture_output=True, text=True, env=env)  # this source tree, not an installed copy
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertIn('A has the higher image quality', run.stdout + run.stderr)
         self.assertEqual(json.loads(out.joinpath('dwi_comparison.json').read_text())['better'], 'a')
         self.assertEqual(len(out.joinpath('dwi_comparison_volumes.tsv').read_text().splitlines()), len(self.bvals) + 1)
-        run = subprocess.run(command + [self.dir + '/missing.nii.gz'], capture_output=True, text=True)
+        run = subprocess.run(command + [self.dir + '/missing.nii.gz'], capture_output=True, text=True, env=env)
         self.assertEqual(run.returncode, 1)
         self.assertNotIn('Traceback', run.stdout + run.stderr)
 

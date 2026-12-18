@@ -443,8 +443,8 @@ class TestOutputFolders(unittest.TestCase):
                                               '--no-plots']), 0)
             self.assertEqual(sorted(os.listdir(stats)),
                              ['excluded_cases.csv', 'profile_qc_mean.csv',
-                              'profile_qc_mean_clean.csv', 'qc_summary.csv', 'qc_summary_tracts.csv',
-                              'summary_mean.csv', 'summary_mean_all.csv', 'summary_median.csv',
+                              'profile_qc_mean_clean.csv', 'qc_summary.csv', 'qc_summary_cohort.html',
+                              'qc_summary_cohort.md', 'qc_summary_tracts.csv', 'summary_mean.csv', 'summary_mean_all.csv', 'summary_median.csv',
                               'summary_median_all.csv'])
             summary = pd.read_csv(os.path.join(stats, 'qc_summary.csv')).set_index('item')['n_scans']
             self.assertEqual((summary['scans with profile data'], summary['fully removed'],

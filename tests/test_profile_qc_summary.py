@@ -126,5 +126,83 @@ class TestQCSummary(unittest.TestCase):
         self.assertNotIn('kept with profiles not checked', set(s['item'].str.strip()))
 
 
+class TestCohortReport(unittest.TestCase):
+    """qc_summary_cohort.md / .html: the input and passing cohort by age bin and batch."""
+
+    def setUp(self):
+        from dtiplayground.dmri.common.age_table import bids_key
+        from dtiplayground.dmri.fiberprofile.analysis.batches import BatchAssigner
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.inputs = _tables(self.tmp.name)
+        # ages (months): sub-1 ses-1 6, ses-2 30; sub-2..4 6; sub-6 30; sub-7 none
+        ages = {(bids_key('sub-1'), bids_key('ses-1')): 6.0, (bids_key('sub-1'), bids_key('ses-2')): 30.0,
+                (bids_key('sub-2'), None): 6.0, (bids_key('sub-3'), None): 6.0, (bids_key('sub-4'), None): 6.0,
+                (bids_key('sub-6'), None): 30.0}
+        profile_qc.set_age_source(ages)
+        batches = {(bids_key(f'sub-{i}'), None): ('A' if i <= 3 else 'B') for i in range(1, 8)}
+        old = profile_qc._BATCH
+        profile_qc._BATCH = BatchAssigner(batches)
+        self.addCleanup(setattr, profile_qc, '_BATCH', old)
+        self.addCleanup(profile_qc.set_age_source)
+        self.outcomes = profile_qc.scan_outcomes(self.inputs, reg_ss={'sub-2_ses-1'}, prep_failed={PREP},
+                                                 groups=_groups(), most_missing={MOST: (2, 3)})
+        self.bins = profile_qc.parse_bins('0-11,12-60')
+        self.tables = profile_qc.qc_cohort_tables(self.outcomes, self.bins, batches=True)
+
+    def test_by_age(self):
+        t = self.tables['by_age']
+        self.assertEqual(list(t.index), ['0-11m', '12-60m', 'no age', 'all'])
+        # 0-11m: OK, REG, PREP, ALL_OUT -> OK passes; 12-60m: PARTIAL, MOST -> PARTIAL passes; no age: UNCHECKED
+        self.assertEqual(t.loc['0-11m', 'input scans'], 4)
+        self.assertEqual(t.loc['0-11m', 'passing scans'], 1)
+        self.assertEqual(t.loc['0-11m', 'removed: registration'], 1)
+        self.assertEqual(t.loc['12-60m', 'partially removed'], 1)
+        self.assertEqual(t.loc['12-60m', 'removed: most tracts missing'], 1)
+        self.assertEqual(t.loc['no age', 'passing scans'], 1)
+        self.assertEqual(t.loc['all', 'input scans'], 7)
+        self.assertEqual(t.loc['all', 'passing scans'], 3)
+        self.assertEqual(t.loc['all', 'passing subjects'], 2)  # sub-1 (two sessions), sub-7
+        self.assertEqual(t.loc['all', '% passing'], round(100 * 3 / 7, 1))
+        self.assertEqual(t.loc['all', '% profiles kept'], round(100 * 6 / 18, 1))
+        self.assertEqual(sum(t.loc[g, 'input scans'] for g in ('0-11m', '12-60m', 'no age')), 7)
+
+    def test_by_batch(self):
+        t = self.tables['by_batch']
+        self.assertEqual(list(t.index), ['A', 'B', 'all'])
+        self.assertEqual((t.loc['A', 'input scans'], t.loc['A', 'passing scans']), (4, 2))  # sub-1 x2, sub-2, sub-3
+        self.assertEqual((t.loc['B', 'input scans'], t.loc['B', 'passing scans']), (3, 1))  # sub-4, sub-6, sub-7
+        self.assertEqual(t.loc['A', 'passing age'], '18.0 [6.0, 30.0]')
+        self.assertEqual(t.loc['B', 'passing age'], '')  # UNCHECKED has no age
+        x = self.tables['age_by_batch']
+        self.assertEqual(x.loc['0-11m', 'A'], '1 / 3')
+        self.assertEqual(x.loc['12-60m', 'B'], '0 / 1')
+        self.assertEqual(x.loc['all', 'all'], '3 / 7')
+
+    def test_per_tract(self):
+        t = self.tables['tract_by_age']
+        self.assertEqual(t.loc['T1', 'all'], '2 / 7')  # OK, UNCHECKED (PARTIAL is a T1 outlier)
+        self.assertEqual(t.loc['T1', '12-60m'], '0 / 2')
+        self.assertEqual(t.loc['T2', '12-60m'], '1 / 2')
+        self.assertEqual(t.loc['T3', 'no age'], '')  # UNCHECKED has no T3 profile
+
+    def test_without_batches_and_the_files(self):
+        tables = profile_qc.qc_cohort_tables(self.outcomes, self.bins, batches=False)
+        self.assertIsNone(tables['by_batch'])
+        out = os.path.join(self.tmp.name, 'stats')
+        md, html = profile_qc.write_qc_cohort_report(out, tables, [('profiles', 'P|x')])
+        text = Path(md).read_text()
+        self.assertIn('## Input and passing cohort by age bin', text)
+        self.assertIn('No batches', text)
+        self.assertIn('| 0-11m |', text)
+        self.assertIn('P|x', text)
+        h = Path(html).read_text()
+        self.assertTrue(h.startswith('<!DOCTYPE html>'))
+        self.assertIn('<tr class="total"><th>all</th>', h)
+        self.assertEqual(h.count('<table>'), 2)  # by age, per tract
+        md2, _ = profile_qc.write_qc_cohort_report(out, self.tables)
+        self.assertEqual(Path(md2).read_text().count('\n## '), 4)
+
+
 if __name__ == '__main__':
     unittest.main()

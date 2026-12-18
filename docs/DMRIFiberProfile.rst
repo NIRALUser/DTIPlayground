@@ -439,7 +439,8 @@ The output folders are in the ``-o`` folder (``--plots-dir``, ``--stats-dir``, `
   ``profile_qc_mean.csv`` (every profile compared with the prior, with the outlier decision of its tract and scan) and
   ``profile_qc_mean_clean.csv`` (the comparison on the cleaned data); ``batch_shifts_mean.csv`` with ``--envelope-batch-correct``. ``mean`` is
   ``--corr-reference``. ``qc_summary.csv`` and ``qc_summary_tracts.csv`` give the QC in numbers: how many scans had
-  profile data, were removed altogether, lost some of their profiles or none, and how many pass in each tract.
+  profile data, were removed altogether, lost some of their profiles or none, and how many pass in each tract;
+  ``qc_summary_cohort.md`` and ``qc_summary_cohort.html`` relate the input and the passing cohort to age and batch.
 - ``--clean-dir``: the cleaned tables, in the layout of ``--profiles-dir``, with their age-bin statistics. A scan
   missing more than ``--max-missing-tracts`` (default 0.5; 1: no limit) of the tracts after the profile QC (absent
   from the tables of a tract, or a profile outlier there) is removed from every table: what is left of it is not
@@ -491,6 +492,9 @@ floats in ``--age-units``, in a column named after them (``age_months`` by defau
    * - ``qc_summary_tracts.csv``
      - always
      - tract
+   * - ``qc_summary_cohort.md``, ``qc_summary_cohort.html``
+     - always
+     - age bin, batch, tract (tables of a report)
 
 **summary_mean_all.csv, summary_median_all.csv, summary_mean.csv, summary_median.csv** -- the whole-tract value of
 every metric: the mean (or median) of the profile along the arc length, ignoring missing positions and those sampled
@@ -610,6 +614,22 @@ profile*. The run log lists the same numbers.
 - ``percent_passing``: of ``n_scans_with_profile``; ``percent_passing_of_all_scans``: of every scan with profile data
 - ``median_shape_r``, ``median_joint_frac_inside``: the medians of ``shape_r`` and ``joint_frac_inside`` (as in
   ``profile_qc_<ref>.csv``) over the profiles of the tract compared with the prior
+
+**qc_summary_cohort.md, qc_summary_cohort.html** -- the input and the passing cohort by age and batch, the same
+report as Markdown and as a page for the browser. A scan *passes* when some of its profiles are left (partially
+removed or no failing profile). The report lists the profiles folder, the prior, the age bins and the batches of the
+run, then these tables:
+
+- by age bin (the bins of ``--bins``, then ``outside the age bins`` and ``no age`` when there are such scans, and
+  ``all``): the input scans and subjects, the scans fully removed with one column per reason that occurs, partially
+  removed and without a failing profile, the passing scans and subjects, ``% passing`` (of the input scans) and
+  ``% profiles kept`` (of the profiles with data)
+- by batch (with ``--batch-column`` or ``--batch-regex``; ``(no batch)`` for the scans neither assigns): the same
+  columns, with the age (median [min, max] in ``--age-units``) of the input and of the passing scans
+- by age bin and batch (with batches): ``passing / input`` scans in each cell
+- per tract and age bin: ``passing / input`` scans, of the scans with a profile of the tract
+
+A subject is counted once per row: one with sessions in several age bins counts in each.
 
 Imputing the profiles
 ~~~~~~~~~~~~~~~~~~~~~

@@ -118,8 +118,9 @@ of every metric per (tract, dataset), before the profile outliers are removed),
 detail, and the outlier decision of its (subject-session, tract)) and
 ``excluded_cases.csv`` (registration, preprocessing, no age and profile exclusions, one
 row each), ``qc_summary.csv`` (the scans with profile data, fully removed (by reason),
-partially removed and without a failing profile) and ``qc_summary_tracts.csv`` (the
-scans passing, removed and flagged per tract).  The plots of all the data go to ``--plots-dir``/Plots, with one
+partially removed and without a failing profile), ``qc_summary_tracts.csv`` (the
+scans passing, removed and flagged per tract) and ``qc_summary_cohort.md`` / ``.html`` (the input and the passing
+cohort by age bin and batch).  The plots of all the data go to ``--plots-dir``/Plots, with one
 box+violin figure per (metric, age-bin).  With ``--clean-dir``, the flagged
 profiles are removed from ALL metric tables of their tract and cleaned profiles
 are written there; ``--stats-dir`` then also gets ``summary_mean.csv`` /
@@ -719,16 +720,14 @@ def _subject_of(scan):
     return str(scan).split("_")[0]
 
 
-def qc_summary(inputs, reg_ss=(), reg_full=(), prep_failed=(), no_age=(), groups=None, most_missing=None,
-               profile_qc=False):
-    """The QC in numbers: (overall rows, per tract rows) for ``qc_summary.csv`` and ``qc_summary_tracts.csv``.
+REMOVAL_REASONS = ("registration", "preprocessing", "no age", "all profiles outliers", "most tracts missing")
 
-    A scan is a profile column (``<subject>_<session>_<prefix>``). Each scan with profile data is in exactly one of:
-    *fully removed* (no profile left: registration, preprocessing, no age with --exclude-no-age, every profile a
-    profile outlier, or most tracts missing), *partially removed* (some of its profiles are profile outliers) or
-    *no failing profile*. The subject counts are the distinct subjects of those scans (a subject with several
-    sessions can be in more than one row).
-    """
+
+def scan_outcomes(inputs, reg_ss=(), reg_full=(), prep_failed=(), no_age=(), groups=None, most_missing=None):
+    """The outcome of the QC for each scan with profile data: a dict with ``have`` ({scan: tracts with data}),
+    ``status`` ({scan: 'fully removed' | 'partially removed' | 'no failing profile'}), ``reason`` ({scan: one of
+    REMOVAL_REASONS or None}), ``outliers`` ({scan: tracts that are profile outliers}), ``checked`` ({(scan, tract):
+    its row of *groups*}), ``value_out`` / ``shape_out`` ({tract: scans}) and ``tracts`` (all tracts)."""
     have = scan_tracts_with_data(inputs)
     tracts = sorted({tract_and_metric(p)[0] for p in inputs})
     reg_ss, reg_full, prep_failed, no_age = set(reg_ss), set(reg_full), set(prep_failed), set(no_age)
@@ -767,6 +766,23 @@ def qc_summary(inputs, reg_ss=(), reg_full=(), prep_failed=(), no_age=(), groups
             status[scan] = "partially removed"
         else:
             status[scan] = "no failing profile"
+    return {"have": have, "status": status, "reason": reason, "outliers": outliers, "checked": checked,
+            "value_out": value_out, "shape_out": shape_out, "tracts": tracts}
+
+
+def qc_summary(inputs, reg_ss=(), reg_full=(), prep_failed=(), no_age=(), groups=None, most_missing=None,
+               profile_qc=False, outcomes=None):
+    """The QC in numbers: (overall rows, per tract rows) for ``qc_summary.csv`` and ``qc_summary_tracts.csv``.
+
+    A scan is a profile column (``<subject>_<session>_<prefix>``). Each scan with profile data is in exactly one of:
+    *fully removed* (no profile left: registration, preprocessing, no age with --exclude-no-age, every profile a
+    profile outlier, or most tracts missing), *partially removed* (some of its profiles are profile outliers) or
+    *no failing profile*. The subject counts are the distinct subjects of those scans (a subject with several
+    sessions can be in more than one row). *outcomes*: those of scan_outcomes, computed when not given.
+    """
+    o = outcomes or scan_outcomes(inputs, reg_ss, reg_full, prep_failed, no_age, groups, most_missing)
+    have, status, reason, outliers, checked = o["have"], o["status"], o["reason"], o["outliers"], o["checked"]
+    value_out, shape_out, tracts = o["value_out"], o["shape_out"], o["tracts"]
     kept = [s for s in have if status[s] != "fully removed"]
     unchecked = [s for s in kept if any((s, t) not in checked for t in have[s])] if profile_qc else []
 
@@ -785,7 +801,7 @@ def qc_summary(inputs, reg_ss=(), reg_full=(), prep_failed=(), no_age=(), groups
         row("scans with profile data", have, "scans (profile columns) with values in at least one tract"),
         row("fully removed", with_status("fully removed"), "no profile of the scan is left"),
     ]
-    for r in ("registration", "preprocessing", "no age", "all profiles outliers", "most tracts missing"):
+    for r in REMOVAL_REASONS:
         scans = [s for s in have if reason[s] == r]
         if scans:
             rows.append(row("fully removed: " + r, scans, {
@@ -851,6 +867,197 @@ def write_qc_summary(out_dir, rows, trows):
                                  "n_subjects_passing", "percent_passing", "percent_passing_of_all_scans",
                                  "median_shape_r", "median_joint_frac_inside"]).to_csv(tpath, index=False)
     return path, tpath
+
+
+NO_AGE_GROUP = "no age"
+OUTSIDE_BINS_GROUP = "outside the age bins"
+NO_BATCH_GROUP = "(no batch)"
+
+
+def _age_group(age, bins):
+    if age is None:
+        return NO_AGE_GROUP
+    return bin_label_for_age(age, bins) or OUTSIDE_BINS_GROUP
+
+
+def _age_range(ages):
+    """'median [min, max]' of the ages (months) in --age-units (2 decimals in years, else 1), '' without any."""
+    ages = [months_to(a, _AGE_UNITS) for a in ages if a is not None]
+    if not ages:
+        return ""
+    fmt = ("{:.2f}" if _AGE_UNITS == "years" else "{:.1f}").format
+    return "{} [{}, {}]".format(fmt(float(np.median(ages))), fmt(min(ages)), fmt(max(ages)))
+
+
+def qc_cohort_tables(outcomes, bins, batches=False):
+    """The input and the passing cohort by age bin and by batch, for ``qc_summary_cohort.md`` / ``.html``.
+
+    *outcomes*: of scan_outcomes; *bins*: of parse_bins; *batches*: whether the scans have batches (--batch-column /
+    --batch-regex). A scan *passes* when it is not fully removed (some of its profiles are left). Returns a dict of
+    DataFrames: ``by_age``, ``by_batch`` (None without batches), ``age_by_batch`` (None without batches) and
+    ``tract_by_age`` (per tract and age bin, the scans passing of those with a profile of the tract).
+    """
+    have, status, reason, outliers = outcomes["have"], outcomes["status"], outcomes["reason"], outcomes["outliers"]
+    scans = sorted(have)
+    age = {s: age_of(s, record=False) for s in scans}
+    group = {s: _age_group(age[s], bins) for s in scans}
+    batch = {s: (batch_of(s) or NO_BATCH_GROUP) for s in scans} if batches else {}
+    passing = {s for s in scans if status[s] != "fully removed"}
+    reasons = [r for r in REMOVAL_REASONS if any(reason[s] == r for s in scans)]
+
+    age_order = [lbl for _, _, lbl in bins] + [OUTSIDE_BINS_GROUP, NO_AGE_GROUP]
+    age_groups = [g for g in age_order if any(group[s] == g for s in scans)]
+    batch_groups = sorted(set(batch.values()), key=lambda b: (b == NO_BATCH_GROUP, b)) if batches else []
+
+    def n_sub(sel):
+        return len({_subject_of(s) for s in sel})
+
+    def pct(a, b):
+        return round(100.0 * a / b, 1) if b else np.nan
+
+    def row(label, sel, with_ages=True):
+        sel = list(sel)
+        kept = [s for s in sel if s in passing]
+        r = {"input scans": len(sel), "input subjects": n_sub(sel)}
+        if with_ages:
+            r["input age"] = _age_range(age[s] for s in sel)
+        r["fully removed"] = len(sel) - len(kept)
+        for why in reasons:
+            r["removed: " + why] = sum(1 for s in sel if reason[s] == why)
+        r["partially removed"] = sum(1 for s in kept if status[s] == "partially removed")
+        r["no failing profile"] = sum(1 for s in kept if status[s] == "no failing profile")
+        r["passing scans"] = len(kept)
+        r["passing subjects"] = n_sub(kept)
+        if with_ages:
+            r["passing age"] = _age_range(age[s] for s in kept)
+        r["% passing"] = pct(len(kept), len(sel))
+        n_prof = sum(len(have[s]) for s in sel)
+        r["% profiles kept"] = pct(sum(len(have[s] - outliers.get(s, set())) for s in kept), n_prof)
+        return label, r
+
+    def frame(index_name, items):
+        rows = dict(items)
+        return pd.DataFrame.from_dict(rows, orient="index").rename_axis(index_name)
+
+    by_age = frame("age bin", [row(g, [s for s in scans if group[s] == g], with_ages=False) for g in age_groups]
+                   + [row("all", scans, with_ages=False)])
+    out = {"by_age": by_age, "by_batch": None, "age_by_batch": None}
+    if batches:
+        out["by_batch"] = frame("batch", [row(b, [s for s in scans if batch[s] == b]) for b in batch_groups]
+                                + [row("all", scans)])
+        cross = {}
+        for g in age_groups + ["all"]:
+            cross[g] = {}
+            for b in batch_groups + ["all"]:
+                sel = [s for s in scans if (g == "all" or group[s] == g) and (b == "all" or batch[s] == b)]
+                cross[g][b] = "{} / {}".format(sum(1 for s in sel if s in passing), len(sel)) if sel else ""
+        out["age_by_batch"] = pd.DataFrame.from_dict(cross, orient="index").rename_axis("age bin")
+
+    tract_rows = {}
+    for t in outcomes["tracts"]:
+        tract_rows[t] = {}
+        for g in age_groups + ["all"]:
+            with_t = [s for s in scans if t in have[s] and (g == "all" or group[s] == g)]
+            ok = sum(1 for s in with_t if s in passing and t not in outliers.get(s, set()))
+            tract_rows[t][g] = "{} / {}".format(ok, len(with_t)) if with_t else ""
+    out["tract_by_age"] = pd.DataFrame.from_dict(tract_rows, orient="index", columns=age_groups + ["all"]) \
+        .rename_axis("tract")
+    return out
+
+
+_COHORT_NOTES = [
+    "A scan is a profile column (`<subject>_<session>_<prefix>`) with values in at least one tract. "
+    "It *passes* when some of its profiles are left after the QC: *partially removed* (some profiles are outliers) "
+    "or *no failing profile*. *Fully removed* scans have no profile left; the reason columns split them.",
+    "Subjects are counted once per row; a subject with sessions in several age bins counts in each of them.",
+    "Ages are given as median [min, max] in {units}. The age bins are those of `--bins` (months; the oldest is "
+    "open-ended).",
+    "In the tables of cells `a / b`: `a` scans pass of the `b` input scans (per tract: profiles of the tract left, "
+    "of the scans with a profile of the tract).",
+]
+
+_COHORT_SECTIONS = [
+    ("by_age", "Input and passing cohort by age bin"),
+    ("by_batch", "Input and passing cohort by batch"),
+    ("age_by_batch", "Passing / input scans by age bin and batch"),
+    ("tract_by_age", "Passing / input scans per tract and age bin"),
+]
+
+
+def _md_cell(v):
+    if isinstance(v, float):
+        return "" if np.isnan(v) else ("{:g}".format(v))
+    return str(v).replace("|", "\\|")
+
+
+def _md_table(df):
+    cols = [df.index.name or ""] + [str(c) for c in df.columns]
+    lines = ["| " + " | ".join(cols) + " |", "|" + "|".join(["---"] + ["---:"] * len(df.columns)) + "|"]
+    for idx, r in df.iterrows():
+        lines.append("| " + " | ".join([_md_cell(idx)] + [_md_cell(v) for v in r]) + " |")
+    return "\n".join(lines)
+
+
+def write_qc_cohort_report(out_dir, tables, context=None, basename="qc_summary_cohort"):
+    """``qc_summary_cohort.md`` and ``qc_summary_cohort.html`` under *out_dir* from the tables of qc_cohort_tables;
+    *context*: [(label, value)] listed at the top (the run's inputs and settings). Returns the two paths."""
+    import html as _html
+    os.makedirs(out_dir, exist_ok=True)
+    title = "Profile QC: input and passing cohort by age and batch"
+    notes = [n.format(units=_AGE_UNITS) for n in _COHORT_NOTES]
+    sections = [(heading, tables[key]) for key, heading in _COHORT_SECTIONS if tables.get(key) is not None]
+    if tables.get("by_batch") is None:
+        sections.insert(1, ("Input and passing cohort by batch",
+                            "No batches: give `--batch-column` or `--batch-regex` to split the cohort by batch."))
+
+    md = ["# " + title, ""]
+    for label, value in context or []:
+        md.append("- **{}**: {}".format(label, value))
+    md += [""] + ["- " + n for n in notes] + [""]
+    for heading, body in sections:
+        md += ["## " + heading, "", body if isinstance(body, str) else _md_table(body), ""]
+    md_path = os.path.join(out_dir, basename + ".md")
+    with open(md_path, "w") as f:
+        f.write("\n".join(md))
+
+    def inline(text):  # the `code` and *emphasis* of the notes
+        text = _html.escape(text)
+        text = re.sub(r"`([^`]*)`", r"<code>\1</code>", text)
+        return re.sub(r"\*([^*]+)\*", r"<em>\1</em>", text)
+
+    def html_cell(v, header=False):
+        tag = "th" if header else "td"
+        return "<{0}>{1}</{0}>".format(tag, _html.escape(_md_cell(v)))
+
+    def html_table(df):
+        head = "<tr>" + html_cell(df.index.name or "", True) + "".join(html_cell(c, True) for c in df.columns) \
+            + "</tr>"
+        body = []
+        for idx, r in df.iterrows():
+            cls = ' class="total"' if idx == "all" else ""
+            body.append("<tr{}>".format(cls) + html_cell(idx, True) + "".join(html_cell(v) for v in r) + "</tr>")
+        return "<table><thead>{}</thead><tbody>{}</tbody></table>".format(head, "".join(body))
+
+    style = ("body{font-family:sans-serif;margin:2em;color:#222}table{border-collapse:collapse;margin:0.5em 0 2em}"
+             "th,td{border:1px solid #ccc;padding:3px 8px;text-align:right;white-space:nowrap}"
+             "thead th{background:#eee;position:sticky;top:0}thead th:first-child,tbody th{text-align:left}"
+             "tbody th{font-weight:normal}"
+             "tr.total{font-weight:bold;background:#f6f6f6}tr.total th{font-weight:bold}"
+             "code{background:#f2f2f2;padding:0 3px}")
+    parts = ["<!DOCTYPE html>", '<html><head><meta charset="utf-8"><title>{}</title><style>{}</style></head><body>'
+             .format(_html.escape(title), style), "<h1>{}</h1>".format(_html.escape(title))]
+    if context:
+        parts.append("<ul>" + "".join("<li><b>{}</b>: {}</li>".format(_html.escape(str(k)), _html.escape(str(v)))
+                                      for k, v in context) + "</ul>")
+    parts.append("<ul>" + "".join("<li>{}</li>".format(inline(n)) for n in notes) + "</ul>")
+    for heading, body in sections:
+        parts.append("<h2>{}</h2>".format(_html.escape(heading)))
+        parts.append("<p>{}</p>".format(inline(body)) if isinstance(body, str) else html_table(body))
+    parts.append("</body></html>")
+    html_path = os.path.join(out_dir, basename + ".html")
+    with open(html_path, "w") as f:
+        f.write("\n".join(parts) + "\n")
+    return md_path, html_path
 
 
 def write_agebin_stats(inputs, bins, ddof, plots_dir=None, dpi=130, exclude_ids=None, exclude_full=None):
@@ -1514,7 +1721,7 @@ def configure_parser(p):
     p.add_argument("--stats-dir", default="Profiles_Stats",
                    help="Output folder for the tables of the QC: whole-tract summaries (summary_mean/median.csv: "
                         "cleaned data, *_all.csv: before the profile outliers are removed), profile QC, outliers, "
-                        "excluded cases, QC summary (qc_summary.csv, qc_summary_tracts.csv) (default: Profiles_Stats)")
+                        "excluded cases, QC summary (qc_summary.csv, qc_summary_tracts.csv, qc_summary_cohort.md/.html) (default: Profiles_Stats)")
     p.add_argument("--keep-outside-brain", action="store_true",
                    help="Keep the profile locations that a metric reports as 0 (fibers sampled outside the brain "
                         "mask); by default they are read as missing on every metric of that tract and case")
@@ -1948,9 +2155,16 @@ def run_args(args, p) -> int:
                  len(most_missing), exc_path)
 
     # --- the QC in numbers: scans kept, partially and fully removed, and per tract ----
-    rows, trows = qc_summary(inputs, reg_ss, reg_full, prep_failed, no_age, groups, most_missing,
-                             profile_qc=groups is not None)
+    outcomes = scan_outcomes(inputs, reg_ss, reg_full, prep_failed, no_age, groups, most_missing)
+    rows, trows = qc_summary(inputs, profile_qc=groups is not None, outcomes=outcomes)
     sum_path, tsum_path = write_qc_summary(stats_root, rows, trows)
+    context = [("profiles", args.profiles_dir),
+               ("prior statistics", args.prior_stats_dir or "none (no profile QC)"),
+               ("age bins (months)", ", ".join(lbl for _, _, lbl in bins)),
+               ("batches", "--batch-column {}".format(args.batch_column) if getattr(args, "batch_column", None)
+                else "--batch-regex {}".format(args.batch_regex) if getattr(args, "batch_regex", None) else "none")]
+    md_path, html_path = write_qc_cohort_report(stats_root, qc_cohort_tables(outcomes, bins, _BATCH.active), context)
+    log.info("Input and passing cohort by age bin and batch: %s (%s)", md_path, os.path.basename(html_path))
     log.info("QC summary (%s, per tract in %s):", sum_path, tsum_path)
     for r in rows:
         log.info("  %-34s %5d %s%s", ("  " if ": " in r["item"] else "") + r["item"], r["n_scans"],

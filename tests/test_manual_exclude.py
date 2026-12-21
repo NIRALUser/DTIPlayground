@@ -18,9 +18,21 @@ class ParseGradientListTest(unittest.TestCase):
     def test_list(self):
         self.assertEqual(MANUAL_Exclude.parseGradientList([3, '5']), [3, 5])
 
+    def test_single_number(self):
+        # The protocol loader turns "5" into 5.0 (pipeline._num)
+        for value in (5, 5.0, '5', '5.0', [5.0]):
+            self.assertEqual(MANUAL_Exclude.parseGradientList(value), [5], repr(value))
+
     def test_invalid(self):
-        with self.assertRaises(ValueError):
-            MANUAL_Exclude.parseGradientList('3,a')
+        for value in ('3,a', 2.5, '3,2.5'):
+            with self.assertRaises(ValueError, msg=repr(value)):
+                MANUAL_Exclude.parseGradientList(value)
+
+    def test_through_protocol_loader(self):
+        """The values as a protocol file delivers them to the module, after pipeline._load_protocol."""
+        from dtiplayground.dmri.common.pipeline import _num
+        for raw, expected in (('5', [5]), ('3,5', [3, 5]), ('', []), ('0', [0]), ([3, 5], [3, 5])):
+            self.assertEqual(MANUAL_Exclude.parseGradientList(_num(raw)), expected, repr(raw))
 
 
 if __name__ == '__main__':

@@ -29,14 +29,27 @@ class MANUAL_Exclude(prep.modules.DTIPrepModule):
 
     @staticmethod
     def parseGradientList(value):
-        """The protocol value as a list of ints: a list, or a comma separated string (as the Volume Selector of the
-        web UI sends it). An empty or missing value, blank items and spaces ("3, 7,") mean nothing to exclude for
-        them, rather than a failed run."""
+        """The protocol value as a list of ints: a list, a comma separated string (as the Volume Selector of the
+        web UI sends it) or a single number. A single index arrives as a float: the protocol loader turns every
+        protocol string that parses as a number into a float ("5" -> 5.0). An empty or missing value, blank items
+        and spaces ("3, 7,") mean nothing to exclude for them, rather than a failed run; an index that is not a
+        whole number (2.5) is an error."""
         if value is None:
             return []
         if isinstance(value, str):
             value = value.split(',')
-        return [int(str(v).strip()) for v in value if str(v).strip() != '']
+        elif isinstance(value, (int, float)):
+            value = [value]
+        indexes = []
+        for v in value:
+            s = str(v).strip()
+            if s == '':
+                continue
+            f = float(s)
+            if not f.is_integer():
+                raise ValueError("gradientsToExclude: {} is not a volume index (a whole number)".format(v))
+            indexes.append(int(f))
+        return indexes
 
     def logGradientsToExclude(self, original_indexes):
         """What the listed indexes refer to: the volumes of the input of the pipeline (their original index), not the

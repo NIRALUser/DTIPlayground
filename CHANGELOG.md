@@ -3,6 +3,12 @@
 All notable changes to DTI Playground. The versions are those of `dtiplayground` on PyPI and of the
 `niraluser/dtiplayground` Docker image; `dmriprep`, `dmrifiberprofile` and `dmriplayground` share them.
 
+##### 2026-12-21 (v0.9.29)
+- Web UI (DTIPlaygroundLab, `dmriplayground`):
+  - Volume Selector: "Run DMRI Prep" without selected volumes asks for confirmation and saves an unchanged copy of the image (`IDENTITY_Process`) instead of a failing run. The output folder defaults to `VC` next to the loaded image, and the dialog and a caption under the button say what the run does
+  - Command schemas regenerated from 0.9.28: the Command Builder and the command reference offer `dmriprep compare-dwi`
+- `MANUAL_Exclude`: an empty `gradientsToExclude` string (e.g. `''`) excludes nothing instead of failing the run with `ValueError`; spaces and empty items (`3, 5,`) are ignored
+
 ##### 2026-12-18 (v0.9.28)
 - `dmrifiberprofile qc-profiles`: `Profiles_Stats/qc_summary_cohort.md` and `qc_summary_cohort.html`, the input and the passing cohort by age and batch: per age bin and per batch (`--batch-column` / `--batch-regex`) the input scans and subjects, the scans removed (by reason) or partially removed, the passing scans and subjects with their ages and the share of the profiles kept; the passing / input scans by age bin and batch and per tract and age bin
 

@@ -38,6 +38,51 @@ Once launched, you can open the link in your browser and have fun.
 .. image:: _static/dtilab_viewer_tract.png
 
 
+Running the UI on a Remote Machine (SSH Tunnel)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``dmriplaygroundlab`` is ``dmriplayground serve --browser``. On a remote machine without a display, start the
+server without the browser and reach it through an SSH tunnel. The server listens on ``127.0.0.1`` only (``--host``),
+so it is not exposed to the network; keep it that way rather than using ``--host 0.0.0.0``.
+
+On the remote machine, inside ``tmux`` or ``screen`` so that the server survives the logout::
+
+    $ dmriplayground serve -p 6543
+
+If port 6543 is taken (e.g. by another user's server), the next free port up to 6999 is used: check the address
+the server prints and use that port on the remote side of the tunnel below.
+
+On your local machine, open the tunnel::
+
+    $ ssh -N -L 6543:127.0.0.1:6543 user@remote-host
+
+and open ``http://localhost:6543`` in your local browser.
+
+**Through a login server.** When the machine running the UI is only reachable through a login (gateway) server,
+let SSH jump through it with ``-J``::
+
+    $ ssh -J user@login-server user@ui-machine                                  # log in, start the server
+    $ ssh -N -L 6543:127.0.0.1:6543 -J user@login-server user@ui-machine       # tunnel, on your local machine
+
+or once and for all in ``~/.ssh/config`` on your local machine::
+
+    Host login
+        HostName login-server.example.edu
+        User youruser
+
+    Host uimachine
+        HostName ui-machine            # the name as seen from the login server
+        User youruser
+        ProxyJump login
+        LocalForward 6543 127.0.0.1:6543
+
+after which ``ssh -N uimachine`` opens the tunnel. With an OpenSSH older than 7.3 (no ``-J``), use
+``-o ProxyCommand="ssh -W %h:%p user@login-server"`` instead. If the login server does not allow forwarding through
+it, chain two tunnels (port 6543 must then be free on the login server too, otherwise use another middle port)::
+
+    $ ssh -t -L 6543:127.0.0.1:6543 user@login-server ssh -N -L 6543:127.0.0.1:6543 user@ui-machine
+
+
 Install Using Conda (Linux/Windows WSL)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

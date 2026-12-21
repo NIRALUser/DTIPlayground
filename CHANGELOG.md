@@ -3,6 +3,9 @@
 All notable changes to DTI Playground. The versions are those of `dtiplayground` on PyPI and of the
 `niraluser/dtiplayground` Docker image; `dmriprep`, `dmrifiberprofile` and `dmriplayground` share them.
 
+##### 2026-12-21 (v0.9.30)
+- Fixed: `MANUAL_Exclude` failed with `'float' object is not iterable` when a single volume was to be excluded (e.g. one volume selected in the Volume Selector of the web UI, or `gradientsToExclude: '5'` in a protocol). A single index is now excluded like a list of one; an index that is not a whole number (`2.5`) is an error
+
 ##### 2026-12-21 (v0.9.29)
 - Web UI (DTIPlaygroundLab, `dmriplayground`):
   - Volume Selector: "Run DMRI Prep" without selected volumes asks for confirmation and saves an unchanged copy of the image (`IDENTITY_Process`) instead of a failing run. The output folder defaults to `VC` next to the loaded image, and the dialog and a caption under the button say what the run does

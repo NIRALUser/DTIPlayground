@@ -21,13 +21,22 @@ class MANUAL_Exclude(prep.modules.DTIPrepModule):
         inputParams=self.getPreviousResult()['output']
         # << TODOS>>
 
-        if isinstance(self.protocol['gradientsToExclude'],str):
-            temp = list(map(int,self.protocol['gradientsToExclude'].split(',')))
-            self.protocol['gradientsToExclude'] = temp
+        self.protocol['gradientsToExclude'] = self.parseGradientList(self.protocol['gradientsToExclude'])
         self.logGradientsToExclude(self.protocol['gradientsToExclude'])
         self.result['output']['excluded_gradients_original_indexes']= self.protocol['gradientsToExclude'] ## this is code to exclude the gradients
         self.result['output']['success']=True
         return self.result
+
+    @staticmethod
+    def parseGradientList(value):
+        """The protocol value as a list of ints: a list, or a comma separated string (as the Volume Selector of the
+        web UI sends it). An empty or missing value, blank items and spaces ("3, 7,") mean nothing to exclude for
+        them, rather than a failed run."""
+        if value is None:
+            return []
+        if isinstance(value, str):
+            value = value.split(',')
+        return [int(str(v).strip()) for v in value if str(v).strip() != '']
 
     def logGradientsToExclude(self, original_indexes):
         """What the listed indexes refer to: the volumes of the input of the pipeline (their original index), not the

@@ -104,7 +104,7 @@ To run with existing protocol file::
 
 [NOTE] when using 2 image files for SUSCEPTIBILITY_Correct and other multi input modules, order of files can be important. For the SUSCEPTIBILITY_Correct, AP(FH), RL, SI phased file comes first. (e.g. `$ dmriprep -i AP_img.nrrd PA_img.nrrd ...`)
 
-[NOTE] The images of the pipeline are 16 bit integers. A DWI (NRRD or NIfTI, including the scale factor of its header) with intensities above 32767 is divided by the smallest sufficient power of 2 when it is loaded, with a warning in the log; scans processed together are divided by the same factor. The ratios between the volumes, hence the tensors, don't change.
+[NOTE] The images of the pipeline are 16 bit integers. A DWI (NRRD or NIfTI, including the scale factor of its header) with a few intensities above 32767 (at most 0.05% of the voxels of any volume) gets these voxels set to 32767 when it is loaded. With more of them, the whole DWI is divided by the smallest sufficient power of 2; scans processed together are divided by the same factor. The ratios between the volumes, hence the tensors, don't change. Both are reported by a warning in the log. The divisor isn't stored in the written images: give scans that need it to the same run instead of converting them one by one.
 
 [NOTE] With a full DWI and a scan acquired for topup (baselines, and at most one dummy volume that isn't a baseline), the short scan goes through the pipeline up to eddy, which uses it to refine the correction, and its volumes are removed at the end of EDDYMOTION_Correct: the result has the full DWI only and starts with a baseline. The order of the files doesn't change this. Set `stripBaselineOnlyImage` of SUSCEPTIBILITY_Correct to false to keep them.
 

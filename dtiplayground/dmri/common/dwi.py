@@ -46,6 +46,9 @@ def fsl_flip(affine_ras):
 
 ## The pipeline writes the DWIs as 16 bit integers ('short'): larger intensities would wrap around (e.g. 40000 to -25536)
 INT16_MAX = 32767
+## A few voxels above the range are set to its maximum, so that the scan keeps its scale and can be
+## combined with other scans. Largest fraction of the voxels of a volume (IBIS XA30 scans: up to 0.0075%)
+MAX_CLAMPED_FRACTION = 0.0005
 
 def intensity_divisor(data):
     """Smallest power of two that brings the intensities into the 16 bit integer range (1: they fit)."""
@@ -56,9 +59,22 @@ def intensity_divisor(data):
         divisor *= 2
     return divisor
 
+def clamp_few_to_int16_range(data, filename):
+    """Intensities outside the 16 bit integer range set to its limits if they are few in every volume (last axis of 4D data)."""
+    outside = (data > INT16_MAX) | (data < -INT16_MAX)
+    counts = np.atleast_1d(outside.sum(axis=(0, 1, 2)))
+    if not counts.any() or counts.max() > MAX_CLAMPED_FRACTION * np.prod(data.shape[:3]):
+        return data
+    common.logger.write("{}: {} voxels in {} of {} volumes (at most {} per volume) with intensities up to {:g} exceed the 16 bit "
+                        "integer range and are set to {}".format(filename, counts.sum(), np.count_nonzero(counts), counts.size,
+                        counts.max(), float(np.abs(data[outside].astype(np.float64)).max()), INT16_MAX), common.Color.WARNING)
+    return np.clip(data, -INT16_MAX if data.min() < 0 else 0, INT16_MAX)
+
 def rescale_to_int16_range(data, filename, stored_type=None):
-    """Intensities divided by a power of two when they exceed the 16 bit integer range, and the divisor. One factor for
-    all the volumes: the ratios between them, hence the tensors, don't change."""
+    """Intensities within the 16 bit integer range, and their divisor. A few voxels outside the range are clamped (divisor
+    1); otherwise all the intensities are divided by a power of two. One factor for all the volumes: the ratios between
+    them, hence the tensors, don't change."""
+    data = clamp_few_to_int16_range(data, filename)
     divisor = intensity_divisor(data)
     if divisor > 1:
         common.logger.write("{}: intensities up to {:g} exceed the 16 bit integer range and are divided by {}".format(
@@ -85,6 +101,17 @@ def match_intensity_divisors(images):
             image.information['display_range'] = [v / factor for v in image.information.get('display_range', [])]
             image.information['volume_display_ranges'] = [[v / factor for v in r] for r in image.information.get('volume_display_ranges', [])]
     return images
+
+def check_finite_gradients(filename, vectors, bvals):
+    """Stops with the affected volumes when a gradient or b-value is infinite or not a number. vectors, bvals: by volume index"""
+    bad = [i for i in sorted(vectors) if not (np.all(np.isfinite(vectors[i])) and np.isfinite(bvals[i]))]
+    if bad:
+        shown = ["volume {}: gradient ({}), b-value {:g}".format(i, ' '.join('{:g}'.format(x) for x in vectors[i]), bvals[i]) for i in bad[:10]]
+        if len(bad) > len(shown):
+            shown.append("... and {} more".format(len(bad) - len(shown)))
+        raise ValueError("{}: infinite or undefined (NaN) diffusion gradients in {} of {} volumes (numbered from 0): {}. "
+                         "Correct the gradients and b-values of the image (for a merged DWI, those of the files it was merged from)".format(
+                         filename, len(bad), len(vectors), '; '.join(shown)))
 
 def _load_nrrd(filename):
     org_data,header = nrrd.read(filename)
@@ -159,7 +186,8 @@ def _load_nrrd(filename):
     ### extracting gradients
     gradients=[]
     measurement_frame = np.array(info['measurement_frame'])
-    
+    vectors={int(k.split('_')[2]): [float(x) for x in v.split()] for k,v in header.items() if 'DWMRI_gradient' in k}
+    check_finite_gradients(filename, vectors, dict.fromkeys(vectors, 0.0 if info['b_value'] is None else info['b_value']))
     for k,v in header.items():
         if 'DWMRI_gradient' in k:
             idx=int(k.split('_')[2])
@@ -183,10 +211,14 @@ def _load_nrrd(filename):
     gradients=sorted(gradients,key=lambda x: x['index'])
     return data,gradients,info , (org_data,header)
 
-def _load_nifti_bvecs(filename):
+def _load_nifti_bvecs(filename, bvals_file=None):
+    """Gradients by volume, from a .bvec file with a row per component (FSL) or a row per volume (written by _write_nifti)."""
     content=open(filename,'r').read().strip()
     num_gradients=len(content.split())/3
     is_old_format= len(content.split('\n'))!=num_gradients 
+    if num_gradients==3 and not is_old_format:
+        ## 3 volumes: both layouts are 3x3. _write_nifti also writes a line per b-value, FSL files have them in one line
+        is_old_format= bvals_file is None or len(open(bvals_file,'r').read().strip().split('\n'))!=3
     if is_old_format:
         x,y,z=content.strip().split('\n')
         x=x.split()
@@ -231,7 +263,7 @@ def _load_nifti(filename,bvecs_file=None,bvals_file=None):
     voxel_to_lps = ijk_to_lps[0:3,0:3] / np.linalg.norm(ijk_to_lps[0:3,0:3], axis=0)
     if image_dim == 4:
         tmp_bvals=list(open(bvals_file,'r').read().split())
-        tmp_bvecs=_load_nifti_bvecs(bvecs_file)
+        tmp_bvecs=_load_nifti_bvecs(bvecs_file, bvals_file)
         bvpairs=list(zip(tmp_bvals,tmp_bvecs))
         normalized_vecs=[]
         vecs=[]
@@ -242,11 +274,12 @@ def _load_nifti(filename,bvecs_file=None,bvals_file=None):
             bvals.append(float(bval))
 
 
+        check_finite_gradients(filename, dict(enumerate(normalized_vecs)), bvals)
         max_bval=np.max(bvals)
         for idx,vec in enumerate(normalized_vecs):
             voxel_vec = normalize(np.matmul(fsl_to_voxel, np.array(vec, dtype=np.float64)))
             unit_vec = normalize(np.matmul(voxel_to_lps, voxel_vec)) # world (LPS), measurement frame identity
-            denormalized_vec=np.array(unit_vec)*np.sqrt((bvals[idx]/max_bval))
+            denormalized_vec=np.array(unit_vec)*np.sqrt(bvals[idx]/max_bval if max_bval>0 else 0.0) ## B0s only: zero gradients
             gradients.append({'index':int(idx),
                               'gradient': denormalized_vec.tolist(),
                               'b_value': bvals[idx],

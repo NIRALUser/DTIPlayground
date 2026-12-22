@@ -66,6 +66,16 @@ class TestIntensityRange(unittest.TestCase):
             self.check(self.nifti('a', v.astype(dtype)), v, 2)
             self.check(self.nrrd('a', v.astype(dtype)), v, 2)
 
+    def test_few_voxels_out_of_range_are_clamped(self):
+        self.values = np.random.default_rng(0).integers(100, 30000, size=(20, 20, 10, 4)) # 4000 voxels: up to 2 are clamped
+        v = self.values
+        v[3, 4, 5, 0], v[3, 4, 6, 0], v[1, 1, 1, 2] = 40000, 65535, 32768
+        for dtype in (np.uint16, np.int32, np.float32):
+            self.check(self.nifti('a', v.astype(dtype)), np.minimum(v, 32767), 1)
+            self.check(self.nrrd('a', v.astype(dtype)), np.minimum(v, 32767), 1)
+        v[3, 4, 7, 0] = 40000 # 3 in one volume: the scan is divided
+        self.check(self.nifti('a', v.astype(np.uint16)), v, 4 if v.max() > 65534 else 2)
+
     def test_scans_processed_together_get_one_divisor(self):
         small, large = self.values.astype(np.uint16), (self.values * 2).astype(np.uint16)
         large[0, 0, 0, 0] = 60000

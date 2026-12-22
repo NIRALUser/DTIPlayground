@@ -3,6 +3,12 @@
 All notable changes to DTI Playground. The versions are those of `dtiplayground` on PyPI and of the
 `niraluser/dtiplayground` Docker image; `dmriprep`, `dmrifiberprofile` and `dmriplayground` share them.
 
+##### Unreleased
+- A DWI with infinite or undefined (NaN) diffusion gradients or b-values stops with a message that names the file and the volumes, instead of `ValueError: cannot convert float NaN to integer`
+- A DWI with only a few voxels above the 16 bit integer range (32767; at most 0.05% of the voxels of any volume) keeps its intensity scale: these voxels are set to 32767, with a warning in the log. Until now the whole scan was divided by 2 (or a larger power of 2), so scans of a session converted one by one could end up on different scales. Scans with more such voxels are still divided
+- Fixed: the FSL `.bvec` file (rows x, y, z) of a NIfTI DWI with exactly 3 volumes was read as one row per volume, which gave the volumes wrong or zero gradients (a diffusion weighted volume could become a B0). Such scans, and NRRDs converted from them, should be converted again
+- Fixed: a NIfTI DWI with B0 volumes only got NaN gradients when loaded; they are now zero
+
 ##### 2026-12-21 (v0.9.30)
 - Fixed: `MANUAL_Exclude` failed with `'float' object is not iterable` when a single volume was to be excluded (e.g. one volume selected in the Volume Selector of the web UI, or `gradientsToExclude: '5'` in a protocol). A single index is now excluded like a list of one; an index that is not a whole number (`2.5`) is an error
 

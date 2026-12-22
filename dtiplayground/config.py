@@ -1,13 +1,13 @@
 
 INFO = {
   "dtiplayground": { 
-    "version" : "0.9.31"
+    "version" : "0.9.32"
   },
   "dmriplayground": {
-    "version" : "0.9.31"
+    "version" : "0.9.32"
   },
   "dmriprep": {
-    "version" : "0.9.31"
+    "version" : "0.9.32"
   },
   "dmriatlas": {
     "version" : "0.2.0b1"
@@ -16,6 +16,6 @@ INFO = {
     "version" : "0.0.2b1"
   },
   "dmrifiberprofile" : {
-    "version" : "0.9.31"
+    "version" : "0.9.32"
   }
 }

@@ -3,7 +3,7 @@
 All notable changes to DTI Playground. The versions are those of `dtiplayground` on PyPI and of the
 `niraluser/dtiplayground` Docker image; `dmriprep`, `dmrifiberprofile` and `dmriplayground` share them.
 
-##### Unreleased
+##### 2026-12-22 (v0.9.32)
 - `EDDYMOTION_Correct` without `SUSCEPTIBILITY_Correct`: the mask given to eddy is computed from the average of the baselines. Until now it came from the first volume only, which is diffusion weighted when the first baseline was excluded (or the scan doesn't start with one). Existing eddy outputs are kept with their mask: delete the `NN_EDDYMOTION_Correct` folder to recompute them
 
 ##### 2026-12-22 (v0.9.31)

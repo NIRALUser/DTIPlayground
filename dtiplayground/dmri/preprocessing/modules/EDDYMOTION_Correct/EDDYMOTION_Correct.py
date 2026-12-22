@@ -12,6 +12,8 @@ import shutil
 import os 
 import markdown
 import pandas 
+import nibabel
+import numpy as np
 
 ### utilities
 
@@ -206,6 +208,22 @@ class EDDYMOTION_Correct(prep.modules.DTIPrepModule):
         open(index_filename,'w').write(res_str)
         return index_filename
 
+    def writeBaselineAverage(self, input_nifti, outfilename):
+        """Mean of the baselines of input_nifti (self.image as NIfTI), for the mask: bet takes the first volume of a 4D
+        image, which isn't always a baseline. Without baselines, the volumes with the lowest b-value are averaged."""
+        gradients=self.image.getGradients()
+        volumes=[i for i,g in enumerate(gradients) if g['baseline']]
+        if not volumes:
+            lowest=min(g['b_value'] for g in gradients)
+            volumes=[i for i,g in enumerate(gradients) if g['b_value']==lowest]
+            logger("No baseline in the image: the mask is computed from the {} volume(s) with the lowest b-value ({:g})".format(
+                len(volumes),lowest),prep.Color.WARNING)
+        nifti=nibabel.load(str(input_nifti))
+        average=np.asarray(nifti.dataobj,dtype=np.float32)[...,volumes].mean(axis=3)
+        nibabel.save(nibabel.Nifti1Image(average,nifti.affine),str(outfilename))
+        logger("Mask computed from the average of volume(s) {}".format(volumes),prep.Color.INFO)
+        return str(outfilename)
+
     def stripBaselineOnlyImage(self, kept_volumes, original_indexes):
         """Only these volumes (original indexes, in this order) of the corrected image; the others belong to the image
         acquired for topup and aren't excluded volumes."""
@@ -266,7 +284,6 @@ class EDDYMOTION_Correct(prep.modules.DTIPrepModule):
         acqp_filename=None
         index_filename=None
         topup_filename=None
-        _average_path=output_dir.joinpath("_average.nii.gz").__str__()
         img=None
         if params is not None: ##susceptibility case
             acqp_filename=params['acqp_path']
@@ -274,11 +291,13 @@ class EDDYMOTION_Correct(prep.modules.DTIPrepModule):
             topup_filename=params['topup_path']
         else: # single eddy
             self.writeImageWithOriginalSpace(str(input_nifti),dest_type='nifti')
-            img=self.loadImage(input_nifti)
-            logger("Generating Mask : {}".format(binary_mask.__str__()))
-            output=fsl.fslmaths_ops(input_nifti,_average_path,'mean')
-            res=fsl.bet(str(input_nifti),str(output_nifti))
-            ouput_nifti=Path(output_nifti).rename(output_dir.joinpath('temp.nii.gz').__str__())
+            if Path(processed_nifti).exists() and Path(binary_mask).exists(): ## eddy isn't run again: keep the mask it used
+                logger("Mask of the existing eddy output : {}".format(binary_mask),prep.Color.INFO)
+            else:
+                logger("Generating Mask : {}".format(binary_mask))
+                average_path=self.writeBaselineAverage(input_nifti,output_dir.joinpath('b0_average.nii.gz').__str__())
+                res=fsl.bet(average_path,str(output_nifti))
+                Path(output_nifti).rename(output_dir.joinpath('temp.nii.gz').__str__())
             acqp_filename=self.make_acqp() 
             index_filename=self.make_index(self.image)
         ### eddy correction

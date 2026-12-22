@@ -3,6 +3,9 @@
 All notable changes to DTI Playground. The versions are those of `dtiplayground` on PyPI and of the
 `niraluser/dtiplayground` Docker image; `dmriprep`, `dmrifiberprofile` and `dmriplayground` share them.
 
+##### Unreleased
+- `EDDYMOTION_Correct` without `SUSCEPTIBILITY_Correct`: the mask given to eddy is computed from the average of the baselines. Until now it came from the first volume only, which is diffusion weighted when the first baseline was excluded (or the scan doesn't start with one). Existing eddy outputs are kept with their mask: delete the `NN_EDDYMOTION_Correct` folder to recompute them
+
 ##### 2026-12-22 (v0.9.31)
 - A DWI with infinite or undefined (NaN) diffusion gradients or b-values stops with a message that names the file and the volumes, instead of `ValueError: cannot convert float NaN to integer`
 - A DWI with only a few voxels above the 16 bit integer range (32767; at most 0.05% of the voxels of any volume) keeps its intensity scale: these voxels are set to 32767, with a warning in the log. Until now the whole scan was divided by 2 (or a larger power of 2), so scans of a session converted one by one could end up on different scales. Scans with more such voxels are still divided

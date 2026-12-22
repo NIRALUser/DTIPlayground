@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import numpy as np
@@ -465,6 +466,34 @@ class TestMoveToFirstVolume(unittest.TestCase):
             self.assertEqual(image.images[0, 0, 0].tolist(), [3, 2, 4, 5])
             image.deleteGradientsByOriginalIndex([3]) # later exclusions find the right volumes
             self.assertEqual(image.images[0, 0, 0].tolist(), [3, 2, 5])
+
+
+class TestEddyMaskInput(unittest.TestCase):
+    """The mask of eddy without topup comes from the average of the baselines, not from the first volume."""
+
+    def _average(self, bvals):
+        import nibabel as nib
+        from dtiplayground.dmri.preprocessing.modules.EDDYMOTION_Correct import EDDYMOTION_Correct as eddy
+        eddy.logger = lambda *a, **k: None
+        with tempfile.TemporaryDirectory() as d:
+            path, out = Path(d).joinpath('input.nii.gz'), Path(d).joinpath('b0_average.nii.gz')
+            affine = np.diag([-2., 2., 3., 1.])
+            data = np.array([10, 20, 40, 80], dtype=np.int16) * np.ones((4, 4, 4, 4), dtype=np.int16)
+            nib.save(nib.Nifti1Image(data, affine), str(path))
+            obj = eddy.EDDYMOTION_Correct.__new__(eddy.EDDYMOTION_Correct)
+            obj.image = mock.Mock()
+            obj.image.getGradients.return_value = [{'b_value': b, 'baseline': b <= 10} for b in bvals]
+            obj.writeBaselineAverage(str(path), str(out))
+            average = nib.load(str(out))
+            self.assertEqual(average.shape, (4, 4, 4))
+            np.testing.assert_allclose(average.affine, affine)
+            return float(average.get_fdata()[0, 0, 0])
+
+    def test_baselines_that_are_not_first(self):
+        self.assertEqual(self._average([1000, 0, 1000, 5]), 50)
+
+    def test_without_baseline_the_lowest_b_value(self):
+        self.assertEqual(self._average([1000, 500, 500, 1000]), 30)
 
 
 class TestBaselineOnlySeries(unittest.TestCase):

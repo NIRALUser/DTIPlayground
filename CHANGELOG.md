@@ -3,8 +3,9 @@
 All notable changes to DTI Playground. The versions are those of `dtiplayground` on PyPI and of the
 `niraluser/dtiplayground` Docker image; `dmriprep`, `dmrifiberprofile` and `dmriplayground` share them.
 
-##### Unreleased
+##### 2026-12-23 (v0.9.35)
 - `dmriprep compare-dwi`: option `--no-overwrite` keeps the comparisons that are already in the output folder, the new files get the next number (`dwi_comparison_2.json` and `dwi_comparison_volumes_2.tsv`, ...). Without it, they are overwritten as before
+- Web UI (DTIPlaygroundLab, `dmriplayground`): the Command Builder and the command reference have the option `--no-overwrite` of `dmriprep compare-dwi`
 
 ##### 2026-12-23 (v0.9.34)
 - `dmriprep compare-dwi`: the file names of the images from the best to the worst, in the terminal output and as `image_ranking` in `dwi_comparison.json` (paths, if two files have the same name)

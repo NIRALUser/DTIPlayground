@@ -163,6 +163,19 @@ class TestCompareDWI(unittest.TestCase):
         two, _ = self.compare(paths[0], paths[2]) # the same volumes: the score of the pair is that of two scans
         self.assertAlmostEqual(two['score'], score['A', 'C'], places=2)
 
+    def test_no_overwrite_adds_files(self):
+        out = Path(self.dir).joinpath('results')
+        write = lambda n, **kwargs: compare_dwi.write_result(out, {'n': n}, [{'volume_a': n}], **kwargs).name
+        names = [write(n, overwrite=False) for n in (1, 2, 3)]
+        self.assertEqual(names, ['dwi_comparison.json', 'dwi_comparison_2.json', 'dwi_comparison_3.json'])
+        self.assertEqual([json.loads(out.joinpath(name).read_text())['n'] for name in names], [1, 2, 3])
+        self.assertEqual(out.joinpath('dwi_comparison_volumes_3.tsv').read_text().split(), ['volume_a', '3'])
+        out.joinpath('dwi_comparison_2.json').unlink() # a number isn't used again: the order stays that of the runs
+        self.assertEqual(write(4, overwrite=False), 'dwi_comparison_4.json')
+        self.assertEqual(write(5), 'dwi_comparison.json') # the default overwrites
+        self.assertEqual(json.loads(out.joinpath('dwi_comparison.json').read_text())['n'], 5)
+        self.assertEqual(len(list(out.iterdir())), 7)
+
     def test_image_names(self):
         self.assertEqual(compare_dwi.image_names(['/x/a.nrrd', '/y/b.nrrd']), ['a.nrrd', 'b.nrrd'])
         self.assertEqual(compare_dwi.image_names(['/x/dwi.nrrd', '/y/dwi.nrrd']), ['/x/dwi.nrrd', '/y/dwi.nrrd'])
@@ -218,9 +231,11 @@ class TestCompareDWI(unittest.TestCase):
         self.assertIn('A has the higher image quality', run.stdout + run.stderr)
         self.assertEqual(json.loads(out.joinpath('dwi_comparison.json').read_text())['better'], 'a')
         self.assertEqual(len(out.joinpath('dwi_comparison_volumes.tsv').read_text().splitlines()), len(self.bvals) + 1)
-        run = subprocess.run(command + [self.a, self.a], capture_output=True, text=True, env=env)
+        run = subprocess.run(command + [self.a, self.a, '-o', str(out), '--no-overwrite'], capture_output=True, text=True, env=env)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertIn('Ranking: ', run.stdout + run.stderr)
+        self.assertEqual(json.loads(out.joinpath('dwi_comparison.json').read_text())['better'], 'a') # still the first one
+        self.assertEqual(len(json.loads(out.joinpath('dwi_comparison_2.json').read_text())['scans']), 3)
         run = subprocess.run(command + [self.dir + '/missing.nii.gz'], capture_output=True, text=True, env=env)
         self.assertEqual(run.returncode, 1)
         self.assertNotIn('Traceback', run.stdout + run.stderr)

@@ -427,7 +427,9 @@ to compare the others without it.
 
 With ``-o``, the folder gets ``dwi_comparison.json`` (all the numbers and warnings) and ``dwi_comparison_volumes.tsv``
 (the metrics of each matched volume). In the JSON file, ``ranking`` has the scans from the best to the worst as letters
-and ``image_ranking`` as file names (paths, if two files have the same name). ``--masks MASK_A MASK_B ...`` (one per scan, after the scans) replaces the automatic
+and ``image_ranking`` as file names (paths, if two files have the same name). A new comparison in the same folder overwrites these files, unless
+``--no-overwrite`` is given: its files then get the next number (``dwi_comparison_2.json`` and
+``dwi_comparison_volumes_2.tsv``, and so on). ``--masks MASK_A MASK_B ...`` (one per scan, after the scans) replaces the automatic
 brain masks (median Otsu), which is advisable for infants when the command warns about the masks.
 
 The cohort QC table

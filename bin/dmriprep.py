@@ -260,7 +260,7 @@ def command_compare_dwi(args):
     for line in compare_dwi.format_result(result):
         logger(line,color.WARNING if line.startswith('WARNING') else color.INFO)
     if args.output_dir:
-        logger("Written to {}".format(compare_dwi.write_result(args.output_dir, result, rows)),color.OK)
+        logger("Written to {}".format(compare_dwi.write_result(args.output_dir, result, rows, overwrite=not args.no_overwrite)),color.OK)
     return True
 
 def _add_batch_execution_arguments(p):
@@ -418,6 +418,7 @@ def get_args():
                     "the others, otherwise the scans that are similar to the first one are named.")
     parser_compare.add_argument('images',metavar='DWI',nargs='+',help="The 2 to 4 scans, called A, B, C and D in this order (NRRD, or NIfTI with .bval/.bvec next to it)")
     parser_compare.add_argument('-o','--output-dir',help="Write dwi_comparison.json and the values per volume (dwi_comparison_volumes.tsv) to this folder",default=None)
+    parser_compare.add_argument('--no-overwrite',help="Keep the comparisons that are already in the output folder: the new files get the next number\n(dwi_comparison_2.json and dwi_comparison_volumes_2.tsv, ...)",default=False,action='store_true')
     parser_compare.add_argument('--masks',metavar='MASK',nargs='+',default=None,help="Brain masks, one per scan in the same order, given after the scans (default: median_otsu of the b=0 average)")
     parser_compare.add_argument('-b','--b0-threshold',metavar='BASELINE_THRESHOLD',help='b0 threshold value, default=50',default=50,type=float)
     parser_compare.set_defaults(func=command_compare_dwi)

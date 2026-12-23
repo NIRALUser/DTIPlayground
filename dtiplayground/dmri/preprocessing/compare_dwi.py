@@ -20,6 +20,7 @@
 #   A scan is the best one only if it is better than each of the others by more than TIE, with an interval without 0.
 
 import json
+import re
 from itertools import combinations
 from pathlib import Path
 
@@ -452,10 +453,27 @@ def _format_image_ranking(result):
         "  {}. {}  {}".format(n, label, name) for n, (label, name) in enumerate(zip(result['ranking'], result['image_ranking']), 1)]
 
 
-def write_result(out_dir, result, rows):
-    """dwi_comparison.json and the matched volumes, dwi_comparison_volumes.tsv."""
+def write_result(out_dir, result, rows, overwrite=True):
+    """Writes dwi_comparison.json and the matched volumes, dwi_comparison_volumes.tsv; returns the path of the first one.
+    Without *overwrite*, the files of earlier comparisons are kept and both names get the next number (_2, _3, ...)."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    out_dir.joinpath('dwi_comparison.json').write_text(json.dumps(result, indent=2) + '\n')
-    qc_metrics.write_tsv(out_dir.joinpath('dwi_comparison_volumes.tsv'), rows)
-    return out_dir
+    text = json.dumps(result, indent=2) + '\n'
+    suffix = '' if overwrite else _next_suffix(out_dir)
+    while True:
+        path = out_dir.joinpath('dwi_comparison{}.json'.format(suffix))
+        try:
+            with open(path, 'w' if overwrite else 'x') as f:
+                f.write(text)
+            break
+        except FileExistsError: # written by another comparison in the meantime
+            suffix = _next_suffix(out_dir)
+    qc_metrics.write_tsv(out_dir.joinpath('dwi_comparison_volumes{}.tsv'.format(suffix)), rows)
+    return path
+
+
+def _next_suffix(out_dir):
+    """'' in a folder without comparisons, otherwise _<n> with the number after the highest one."""
+    names = [re.fullmatch(r'dwi_comparison(?:_volumes)?(?:_(\d+))?\.(?:json|tsv)', p.name) for p in out_dir.iterdir()]
+    numbers = [int(m.group(1) or 1) for m in names if m]
+    return '_{}'.format(max(numbers) + 1) if numbers else ''

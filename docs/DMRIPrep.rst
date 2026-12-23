@@ -281,6 +281,18 @@ datasets grouped by acquisition. Running the command again processes only the da
 
 See the README for all options.
 
+7. compare-dwi - Select the best of repeated scans
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+When a DWI was acquired two to four times in a session, `compare-dwi` ranks the raw scans by image quality, before any
+preprocessing::
+
+    $ dmriprep compare-dwi run-1_dwi.nii.gz run-2_dwi.nii.gz [run-3_dwi.nii.gz] [run-4_dwi.nii.gz] -o comparison
+
+The scans must have the same sequence. Noise, motion, artifacts and bad slices are combined into a score with a 95%
+interval for every pair of scans, and the best scan is reported, or the scans that are of similar quality. See
+"Comparing raw scans of a session" in :doc:`QCMetrics` for the metrics and how to read the score.
+
 
 Development of a new module
 ===========================

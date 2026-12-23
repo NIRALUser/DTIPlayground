@@ -384,7 +384,7 @@ tells which of the raw files has the higher image quality:
 
 .. code-block:: bash
 
-    $ dmriprep compare-dwi sub-01_ses-1_run-1_dwi.nii.gz sub-01_ses-1_run-2_dwi.nii.gz -o comparison
+    $ dmriprep compare-dwi run-1_dwi.nii.gz run-2_dwi.nii.gz [run-3_dwi.nii.gz] [run-4_dwi.nii.gz] -o comparison
 
 The inputs are NRRD files, or NIfTI files with their ``.bval`` and ``.bvec``. The scans must have the same subject,
 session, scanner and sequence, and none may be preprocessed: denoising or interpolation lowers the noise of a scan
@@ -411,27 +411,23 @@ volumes or the acquisition parameters in the JSON sidecars differ.
    * - volumes without bad slice
      - bad slices as in QC_Report, over all the volumes of the scan, so that an incomplete scan counts too
 
-Each metric becomes 100 x the log ratio of the errors of B and A. The **quality score** is the mean of the first four
-(the error per volume) plus the last one (an estimate improves with the square root of the number of volumes). It reads
-as the approximate percentage by which the errors of A are lower than those of B: positive when A is better, negative
-when B is better. The 95% interval comes from resampling the volumes. A score below 5 in size, or an interval that
-includes 0, is reported as similar quality. The score ranks the scans of one session; it is not a pass/fail criterion and
-can't be compared across subjects or sequences. The weights are a convention, so read the metrics along with the score.
+The scans are called A, B, C and D in the order given, and the metrics are computed on the volumes that all of them have.
+Every pair of scans gets a **quality score**: each metric becomes 100 x the log ratio of the errors of the two scans, and
+the score is the mean of the first four (the error per volume) plus the last one (an estimate improves with the square
+root of the number of volumes). The score of A and B reads as the approximate percentage by which the errors of A are
+lower than those of B: positive when A is better, negative when B is better. Its 95% interval comes from resampling the
+volumes, and a score below 5 in size, or an interval that includes 0, is reported as similar quality. The scores of the
+pairs add up (A - C is A - B plus B - C), so they give one ranking of the scans. A scan is reported as the best one only
+when it is better than each of the others; otherwise the scans of similar quality are reported.
 
-With three or four scans (A, B, C and D, in the order given), the metrics are computed on the volumes that all of them
-have, and every pair gets a score with its interval. The scores of the pairs add up (A - C is A - B plus B - C), so there
-is one ranking. A scan is reported as the best one only when it is better than each of the others; otherwise the scans of
-similar quality are named. One incomplete scan reduces the volumes used for all the others: the command warns, and when
-a scan has less than half of the volumes it is better to compare the others without it.
-
-.. code-block:: bash
-
-    $ dmriprep compare-dwi run-1_dwi.nii.gz run-2_dwi.nii.gz run-3_dwi.nii.gz run-4_dwi.nii.gz -o comparison
+The score ranks the scans of one session; it is not a pass/fail criterion and can't be compared across subjects or
+sequences. The weights are a convention, so read the metrics along with the score. An incomplete scan reduces the volumes
+used for all the scans, with a warning: when one of three or four scans has less than half of the volumes, it is better
+to compare the others without it.
 
 With ``-o``, the folder gets ``dwi_comparison.json`` (all the numbers and warnings) and ``dwi_comparison_volumes.tsv``
-(the metrics of each matched volume). ``--masks MASK_A MASK_B ...`` (one
-per scan, after the scans) replaces the automatic brain masks (median Otsu), which
-is advisable for infants when the command warns about the masks.
+(the metrics of each matched volume). ``--masks MASK_A MASK_B ...`` (one per scan, after the scans) replaces the automatic
+brain masks (median Otsu), which is advisable for infants when the command warns about the masks.
 
 The cohort QC table
 -------------------

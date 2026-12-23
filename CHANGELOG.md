@@ -3,6 +3,9 @@
 All notable changes to DTI Playground. The versions are those of `dtiplayground` on PyPI and of the
 `niraluser/dtiplayground` Docker image; `dmriprep`, `dmrifiberprofile` and `dmriplayground` share them.
 
+##### Unreleased
+- `dmriprep compare-dwi` takes 2 to 4 scans of a session. With 3 or 4, every pair gets a score with its interval and the scans are ranked; a scan is reported as the best one only when it is better than each of the others. The result of two scans is the same as before, and `dwi_comparison.json` has the additional keys `scans`, `ranking`, `best`, `similar_to_first` and `comparisons` for any number of scans. `--masks` takes one mask per scan and has to follow the scans on the command line
+
 ##### 2026-12-22 (v0.9.32)
 - `EDDYMOTION_Correct` without `SUSCEPTIBILITY_Correct`: the mask given to eddy is computed from the average of the baselines. Until now it came from the first volume only, which is diffusion weighted when the first baseline was excluded (or the scan doesn't start with one). Existing eddy outputs are kept with their mask: delete the `NN_EDDYMOTION_Correct` folder to recompute them
 

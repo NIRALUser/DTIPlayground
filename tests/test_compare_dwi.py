@@ -137,6 +137,60 @@ class TestCompareDWI(unittest.TestCase):
         d = compare_dwi.volume_displacement(moved, still, scan['mask'], scan['spacing'])
         self.assertAlmostEqual(d[0], 0.6, delta=0.06)
 
+    def scan(self, name, data=None, keep=None, **kwargs):
+        keep = np.arange(len(self.bvals)) if keep is None else keep
+        data = self.data if data is None else data
+        return _write(self.dir, name, data[..., keep], self.bvals[keep], self.bvecs[keep], **kwargs)
+
+    def test_four_scans_are_ranked(self):
+        paths = [self.scan(name, _phantom(noise=noise, seed=i)[0])
+                 for i, (name, noise) in enumerate((('s30', 30.0), ('s10', 10.0), ('s45', 45.0), ('s20', 20.0)))]
+        result, rows = compare_dwi.compare(*paths, n_bootstrap=100)
+        self.assertEqual((result['ranking'], result['best']), (['B', 'D', 'A', 'C'], 'B'))
+        self.assertEqual([s['rank'] for s in result['scans']], [3, 1, 4, 2])
+        self.assertEqual(len(result['comparisons']), 6)
+        self.assertEqual((len(rows), result['warnings']), (len(self.bvals), []))
+        self.assertIn('noise_d', rows[0])
+        self.assertIn('B has the highest image quality', compare_dwi.format_result(result))
+        score = {tuple(c['scans']): c['score'] for c in result['comparisons']}
+        self.assertAlmostEqual(score['A', 'C'], score['A', 'B'] + score['B', 'C'], delta=0.03) # they add up
+        other, _ = compare_dwi.compare(*paths[::-1], n_bootstrap=100)
+        self.assertEqual(other['ranking'], ['C', 'A', 'D', 'B']) # the same files
+        two, _ = self.compare(paths[0], paths[2]) # the same volumes: the score of the pair is that of two scans
+        self.assertAlmostEqual(two['score'], score['A', 'C'], places=2)
+
+    def test_three_scans_without_a_clear_best(self):
+        paths = [self.scan('n30', _phantom(noise=30.0, seed=1)[0]), self.a, self.scan('same', _phantom(seed=2)[0])]
+        result, _ = compare_dwi.compare(*paths, n_bootstrap=100)
+        self.assertIsNone(result['best'])
+        self.assertEqual((set(result['ranking'][:2]), result['ranking'][2]), ({'B', 'C'}, 'A'))
+        self.assertEqual(result['similar_to_first'], result['ranking'][1:2])
+        self.assertTrue(compare_dwi.format_result(result)[-1].startswith('No clear best scan'))
+
+    def test_three_scans_with_a_short_one(self):
+        order = np.random.default_rng(2).permutation(len(self.bvals))
+        result, rows = compare_dwi.compare(self.a, self.scan('order', keep=order), self.scan('short', keep=np.arange(18)), n_bootstrap=50)
+        self.assertEqual((result['matched_volumes'], result['ranking'][2]), (18, 'C'))
+        self.assertTrue(any('18 volumes are in all the scans (A 26, B 26, C 18)' in w for w in result['warnings']))
+        self.assertTrue(all(order[r['volume_b']] == r['volume_a'] == r['volume_c'] for r in rows if r['bval']))
+
+    def test_different_b0_volumes_left(self):
+        ## A has the b=0 volumes 0 and 1; B lost one and has it at position 1, C at position 0: they are interchangeable
+        n = len(self.bvals)
+        b, c = np.r_[2, 0, 3:n], np.r_[0, 2:n]
+        result, rows = compare_dwi.compare(self.a, self.scan('b1', keep=b), self.scan('c0', keep=c), n_bootstrap=20)
+        self.assertEqual(sum(r['bval'] == 0 for r in rows), 1)
+        self.assertEqual(result['matched_volumes'], n - 1)
+
+    def test_number_of_scans_and_masks(self):
+        for paths in ([self.a], [self.a] * 5):
+            with self.assertRaisesRegex(compare_dwi.CompareError, 'takes 2 to 4'):
+                compare_dwi.compare(*paths)
+        with self.assertRaisesRegex(compare_dwi.CompareError, 'one per scan'):
+            compare_dwi.compare(self.a, self.a, self.a, masks=['m1', 'm2'])
+        with self.assertRaisesRegex(compare_dwi.CompareError, 'A and C: The voxel sizes'):
+            compare_dwi.compare(self.a, self.a, self.scan('zoom', zoom=2.5))
+
     def test_other_sequence_is_refused(self):
         with self.assertRaisesRegex(compare_dwi.CompareError, 'voxel sizes'):
             self.compare(self.a, self.other(zoom=2.5))
@@ -156,6 +210,9 @@ class TestCompareDWI(unittest.TestCase):
         self.assertIn('A has the higher image quality', run.stdout + run.stderr)
         self.assertEqual(json.loads(out.joinpath('dwi_comparison.json').read_text())['better'], 'a')
         self.assertEqual(len(out.joinpath('dwi_comparison_volumes.tsv').read_text().splitlines()), len(self.bvals) + 1)
+        run = subprocess.run(command + [self.a, self.a], capture_output=True, text=True, env=env)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn('Ranking: ', run.stdout + run.stderr)
         run = subprocess.run(command + [self.dir + '/missing.nii.gz'], capture_output=True, text=True, env=env)
         self.assertEqual(run.returncode, 1)
         self.assertNotIn('Traceback', run.stdout + run.stderr)

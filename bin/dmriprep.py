@@ -252,7 +252,7 @@ def command_batch_report_impl(batch, out):
 def command_compare_dwi(args):
     import dtiplayground.dmri.preprocessing.compare_dwi as compare_dwi
     try:
-        result, rows = compare_dwi.compare(args.image_a, args.image_b, masks=args.masks, b0_threshold=args.b0_threshold,
+        result, rows = compare_dwi.compare(*args.images, masks=args.masks, b0_threshold=args.b0_threshold,
                                            log=lambda m: logger(m,color.PROCESS))
     except compare_dwi.CompareError as e:
         logger(str(e),color.ERROR)
@@ -408,16 +408,17 @@ def get_args():
     parser_batch_report.add_argument('output_dir',help="Output folder of the batch")
     parser_batch_report.set_defaults(func=command_batch_report)
 
-    parser_compare=subparsers.add_parser('compare-dwi',help='Compare the image quality of two raw DWI scans of one session',formatter_class=RawTextHelpFormatter,
-        description="Which of two raw (not preprocessed) DWI scans of the same subject, session, scanner and sequence has the higher\n"
+    parser_compare=subparsers.add_parser('compare-dwi',help='Compare the image quality of 2 to 4 raw DWI scans of one session',formatter_class=RawTextHelpFormatter,
+        description="Which of 2 to 4 raw (not preprocessed) DWI scans of the same subject, session, scanner and sequence has the higher\n"
                     "image quality. The volumes are matched by b-value and gradient direction, and the scans are compared by the\n"
                     "neighboring DWI correlation, tensor fit residual, SNR, motion and the number of volumes without a bad slice.\n"
                     "The score is about the percentage by which the errors of A are lower than those of B (negative: B is better),\n"
-                    "with a 95% interval; below 5, or with 0 in the interval, the scans are reported as similar.")
-    parser_compare.add_argument('image_a',metavar='A',help="First DWI (NRRD, or NIfTI with .bval/.bvec next to it)")
-    parser_compare.add_argument('image_b',metavar='B',help="Second DWI")
+                    "with a 95% interval; below 5, or with 0 in the interval, the scans are reported as similar.\n"
+                    "With 3 or 4 scans, every pair gets a score and the scans are ranked; the best one has to be better than each of\n"
+                    "the others, otherwise the scans that are similar to the first one are named.")
+    parser_compare.add_argument('images',metavar='DWI',nargs='+',help="The 2 to 4 scans, called A, B, C and D in this order (NRRD, or NIfTI with .bval/.bvec next to it)")
     parser_compare.add_argument('-o','--output-dir',help="Write dwi_comparison.json and the values per volume (dwi_comparison_volumes.tsv) to this folder",default=None)
-    parser_compare.add_argument('--masks',metavar=('MASK_A','MASK_B'),nargs=2,default=None,help="Brain masks of the two scans (default: median_otsu of the b=0 average)")
+    parser_compare.add_argument('--masks',metavar='MASK',nargs='+',default=None,help="Brain masks, one per scan in the same order, given after the scans (default: median_otsu of the b=0 average)")
     parser_compare.add_argument('-b','--b0-threshold',metavar='BASELINE_THRESHOLD',help='b0 threshold value, default=50',default=50,type=float)
     parser_compare.set_defaults(func=command_compare_dwi)
 

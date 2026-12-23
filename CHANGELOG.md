@@ -3,7 +3,7 @@
 All notable changes to DTI Playground. The versions are those of `dtiplayground` on PyPI and of the
 `niraluser/dtiplayground` Docker image; `dmriprep`, `dmrifiberprofile` and `dmriplayground` share them.
 
-##### Unreleased
+##### 2026-12-23 (v0.9.34)
 - `dmriprep compare-dwi`: the file names of the images from the best to the worst, in the terminal output and as `image_ranking` in `dwi_comparison.json` (paths, if two files have the same name)
 
 ##### 2026-12-23 (v0.9.33)

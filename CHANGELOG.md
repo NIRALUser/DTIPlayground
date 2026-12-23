@@ -3,6 +3,9 @@
 All notable changes to DTI Playground. The versions are those of `dtiplayground` on PyPI and of the
 `niraluser/dtiplayground` Docker image; `dmriprep`, `dmrifiberprofile` and `dmriplayground` share them.
 
+##### Unreleased
+- `dmriprep compare-dwi`: the file names of the images from the best to the worst, in the terminal output and as `image_ranking` in `dwi_comparison.json` (paths, if two files have the same name)
+
 ##### 2026-12-23 (v0.9.33)
 - `dmriprep compare-dwi` takes 2 to 4 scans of a session. With 3 or 4, every pair gets a score with its interval and the scans are ranked; a scan is reported as the best one only when it is better than each of the others. The result of two scans is the same as before, and `dwi_comparison.json` has the additional keys `scans`, `ranking`, `best`, `similar_to_first` and `comparisons` for any number of scans. `--masks` takes one mask per scan and has to follow the scans on the command line
 - Web UI (DTIPlaygroundLab, `dmriplayground`): the Command Builder and the command reference offer `dmriprep compare-dwi` with 2 to 4 scans

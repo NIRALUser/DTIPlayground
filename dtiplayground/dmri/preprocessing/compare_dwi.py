@@ -330,6 +330,12 @@ def rank_scans(comparisons, n):
     return ranking, [i for i in ranking[1:] if not _decided(*comparisons[(min(i, best), max(i, best))][:2])]
 
 
+def image_names(paths):
+    """File names of the images, or their paths when two of them (in different folders) have the same name."""
+    names = [Path(p).name for p in paths]
+    return names if len(set(names)) == len(names) else [str(p) for p in paths]
+
+
 def compare(*paths, masks=None, b0_threshold=50, n_bootstrap=1000, log=None):
     """Compare two to four DWI scans of one session; returns (result, rows of the matched volumes)."""
     log = log or (lambda m: None)
@@ -372,7 +378,8 @@ def compare(*paths, masks=None, b0_threshold=50, n_bootstrap=1000, log=None):
     result.update({
         'scans': [{'label': labels[i], 'path': s['path'], 'rank': ranking.index(i) + 1, 'volumes': volumes[i],
                    'bad_slices': bad_slices[i], 'mask_ml': mask_ml[i], 'values': values[i]} for i, s in enumerate(scans)],
-        'ranking': [labels[i] for i in ranking], 'best': None if similar else labels[ranking[0]],
+        'ranking': [labels[i] for i in ranking], 'image_ranking': image_names([scans[i]['path'] for i in ranking]),
+        'best': None if similar else labels[ranking[0]],
         'similar_to_first': [labels[i] for i in similar],
         'comparisons': [{'scans': [labels[i], labels[j]], 'score': score, 'score_ci95': interval,
                          'better': labels[i if score > 0 else j] if _decided(score, interval) else 'similar',
@@ -412,7 +419,7 @@ def format_result(result):
         out.append("Similar quality: the score is below {:g} or its interval includes 0".format(TIE))
     else:
         out.append("{} has the higher image quality".format(result['better'].upper()))
-    return out
+    return out + _format_image_ranking(result)
 
 
 def _format_ranking(result):
@@ -432,13 +439,17 @@ def _format_ranking(result):
     for c in result['comparisons']:
         out.append("  {} - {}{:>+9.1f}   {:<18}{}".format(*c['scans'], c['score'], '[{:+.1f}, {:+.1f}]'.format(*c['score_ci95']),
                    'similar' if c['better'] == 'similar' else c['better'] + ' is better'))
-    out.append("Ranking: {}".format(', '.join(result['ranking'])))
     if result['best']:
         out.append("{} has the highest image quality".format(first))
     else:
         out.append("No clear best scan: {} has the highest score, but {} similar quality (score below {:g} or interval with 0)".format(
             first, ' and '.join(result['similar_to_first']) + (' has' if len(result['similar_to_first']) == 1 else ' have'), TIE))
-    return out
+    return out + _format_image_ranking(result)
+
+
+def _format_image_ranking(result):
+    return ["Ranking: {}".format(', '.join(result['ranking']))] + [
+        "  {}. {}  {}".format(n, label, name) for n, (label, name) in enumerate(zip(result['ranking'], result['image_ranking']), 1)]
 
 
 def write_result(out_dir, result, rows):

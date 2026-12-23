@@ -75,6 +75,7 @@ class TestCompareDWI(unittest.TestCase):
         ab, _ = self.compare(self.a, b)
         ba, _ = self.compare(b, self.a)
         self.assertEqual((ab['better'], ba['better']), ('a', 'b'))
+        self.assertEqual((ab['image_ranking'], ba['image_ranking']), (['a.nii.gz', 'b.nii.gz'],) * 2)
         self.assertAlmostEqual(ab['score'], -ba['score'], places=2)
         for metric in ('ndc', 'residual', 'noise'):
             self.assertGreater(ab['metrics'][metric]['score'], 0, metric)
@@ -148,6 +149,9 @@ class TestCompareDWI(unittest.TestCase):
         result, rows = compare_dwi.compare(*paths, n_bootstrap=100)
         self.assertEqual((result['ranking'], result['best']), (['B', 'D', 'A', 'C'], 'B'))
         self.assertEqual([s['rank'] for s in result['scans']], [3, 1, 4, 2])
+        names = ['s10.nii.gz', 's20.nii.gz', 's30.nii.gz', 's45.nii.gz']
+        self.assertEqual(result['image_ranking'], names)
+        self.assertEqual([line.split()[-1] for line in compare_dwi.format_result(result)[-4:]], names)
         self.assertEqual(len(result['comparisons']), 6)
         self.assertEqual((len(rows), result['warnings']), (len(self.bvals), []))
         self.assertIn('noise_d', rows[0])
@@ -159,13 +163,17 @@ class TestCompareDWI(unittest.TestCase):
         two, _ = self.compare(paths[0], paths[2]) # the same volumes: the score of the pair is that of two scans
         self.assertAlmostEqual(two['score'], score['A', 'C'], places=2)
 
+    def test_image_names(self):
+        self.assertEqual(compare_dwi.image_names(['/x/a.nrrd', '/y/b.nrrd']), ['a.nrrd', 'b.nrrd'])
+        self.assertEqual(compare_dwi.image_names(['/x/dwi.nrrd', '/y/dwi.nrrd']), ['/x/dwi.nrrd', '/y/dwi.nrrd'])
+
     def test_three_scans_without_a_clear_best(self):
         paths = [self.scan('n30', _phantom(noise=30.0, seed=1)[0]), self.a, self.scan('same', _phantom(seed=2)[0])]
         result, _ = compare_dwi.compare(*paths, n_bootstrap=100)
         self.assertIsNone(result['best'])
         self.assertEqual((set(result['ranking'][:2]), result['ranking'][2]), ({'B', 'C'}, 'A'))
         self.assertEqual(result['similar_to_first'], result['ranking'][1:2])
-        self.assertTrue(compare_dwi.format_result(result)[-1].startswith('No clear best scan'))
+        self.assertTrue(any(line.startswith('No clear best scan') for line in compare_dwi.format_result(result)))
 
     def test_three_scans_with_a_short_one(self):
         order = np.random.default_rng(2).permutation(len(self.bvals))
